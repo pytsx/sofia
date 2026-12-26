@@ -1,0 +1,92 @@
+# Sofia — engine de jogos
+
+Sofia é uma nova engine de alto nível em JavaScript, construída do zero sobre
+**PlayCanvas 2.25.0**, sem código legado da Travessia. A base madura cuida de
+renderização, materiais, luzes, sombras, entidades, skinning e animação; Sofia
+introduz uma composição própria para o ciclo de vida, simulação e controle de
+jogos. O primeiro e único projeto demonstrador é **A Divina Comédia — Selva
+Escura**, uma fatia vertical jogável inspirada no texto de domínio público.
+
+## Rodar no computador
+
+Instale Node.js **22.23.2 ou superior** (testado com Node 24.24.0).
+No PowerShell, dentro da pasta do projeto:
+
+```powershell
+git clone https://github.com/pytsx/sofia.git
+cd sofia
+npm ci
+npm run dev
+```
+
+Abra o endereço local que o Vite exibir (normalmente
+`http://localhost:5173`). Não é preciso uma conta PlayCanvas, serviço externo,
+CDN em runtime nem CI. Para o bundle local: `npm run build`, depois
+`npm run preview`.
+
+| Controle | Ação |
+|---|---|
+| W/A/S/D ou setas | Caminhar em terceira pessoa |
+| Shift | Correr |
+| Arrastar na tela | Orbitar a câmera |
+| Roda do mouse | Zoom |
+| E, perto da ruína | Examinar o objetivo |
+
+O modo normal tenta WebGPU via PlayCanvas e usa WebGL 2 como alternativa.
+Se houver problema com o driver, adicione `?backend=webgl2` ao endereço.
+Para menor carga gráfica, use `?quality=low` (resolução da sombra e pixel ratio
+reduzidos; mesma cena). Combine com `&backend=webgl2`, se necessário.
+
+## Arquitetura
+
+- `packages/engine` — runtime Sofia, ciclo de vida e atualização fixa a 60 Hz,
+  integração com PlayCanvas, câmera e locomoção cinemática reutilizáveis;
+  importação do container GLB e blending nativo de animações.
+- `games/divina-comedia` — regras do jogo, cenário, recursos artísticos,
+  interface e interações. O pacote nunca se torna uma dependência do motor.
+- `@sofia/engine/playcanvas` — acesso explícito à API nativa. Não duplicamos
+  a implementação do renderer, sistema de materiais, rig ou animação.
+- `package-lock.json` — versões reproduzíveis: PlayCanvas 2.25.0, Vite 8.4.6.
+
+A cena tem iluminação direcional e sombra nativas, neblina, materiais PBR com
+mapas internos de normal/difusão, terreno e vegetação procedural originais,
+ruína com objetivo, e um personagem KayKit CC0 com rig e ciclos reais de
+repouso, caminhada e corrida. O personagem é estilizado, não fotorrealista.
+
+## Validação local e limites desta versão
+
+```powershell
+npm test
+npm run build
+```
+
+Os testes exercitam o AppBase/NullGraphicsDevice reais, passos fixos, a
+geometria e as texturas da floresta, a licença/hash do GLB original e o
+AnimComponent nativo (poses dos ossos mudam). O teste headless usa texturas
+1x1 apenas para verificar o rig, sem alegar renderização.
+
+Teste gráfico opcional, executado **localmente** após o build:
+instale o Chromium do Playwright (`npx playwright-core install chromium`) ou
+informe `$env:CHROME_BIN` com o caminho do seu Chromium/Chrome/Edge, então rode
+`npm run test:browser`. O teste usa o bundle efetivo, comprova entrada/câmera,
+animação e ausência de pedidos HTTP externos.
+
+Nesta entrega, a renderização interativa e a comparação visual/FPS na GPU
+do usuário ainda precisam de homologação. A floresta tem geometria agrupada
+em 25 zonas de culling; a contagem total da cena não é a contagem renderizada
+nem uma promessa de FPS. A movimentação é cinemática, com obstáculos do jogo;
+rigid bodies, colisões físicas gerais, áudio, combate e streaming de mundo
+serão adicionados apenas quando validados. Não há CI nem hospedagem externa.
+
+## Proveniência
+
+- [PlayCanvas Engine 2.25.0 (MIT)](https://github.com/playcanvas/engine/releases/tag/v2.25.0),
+  licença em [licenses/PlayCanvas-MIT.txt](licenses/PlayCanvas-MIT.txt).
+- [Knight — KayKit Adventurers, CC0](games/divina-comedia/public/assets/characters/KNIGHT-PROVENANCE.md):
+  GLB original, licença e SHA-256.
+- [Mapas de materiais Poly Haven, CC0](games/divina-comedia/assets/forest/README.md),
+  com manifesto de bytes e SHA-256.
+- Nenhum asset comercial, trecho de código da Travessia ou música de terceiros.
+
+Referências técnicas oficiais: [PlayCanvas standalone](https://developer.playcanvas.com/user-manual/engine/standalone/)
+e [PlayCanvas em Node.js](https://developer.playcanvas.com/user-manual/engine/running-in-node/).
