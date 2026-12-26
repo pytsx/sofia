@@ -44,6 +44,7 @@ const riverA=(snapshot.seed%65536)*.000096,riverB=(snapshot.seed>>>16)*.000096;
 export function legacySelvaRiver(x){
  return crossing+smooth01((Math.abs(x)-3)/14)*(6*Math.sin(x*.113+riverA)+4*noise(x/17,7)+2.2*Math.cos(x*.21+riverB));
 }
+export function legacySelvaPath(z){return smooth01((Math.abs(z-crossing)-6)/14)*smooth01((43-Math.abs(z))/12)*4.8*Math.sin(z*.134+riverB);}
 export function legacySelvaRadius(x){
  return 3.45+smooth01((Math.abs(x)-3)/6)*(1.15*noise(x/8,22)+.54*noise(x/2.8,3)+.27*noise(x/.96,4));
 }
@@ -372,7 +373,7 @@ export function buildLegacySelva(app,{lowQuality=false}={}){
  }
  update(parityInfo.start);
  return {
-  spawn:parityInfo.start,bounds:parityInfo.bounds,heightAt:legacySelvaHeight,bankAt:legacySelvaBank,depthAt:legacySelvaDepth,colliders:Object.freeze(colliders.slice()),
+  spawn:parityInfo.start,bounds:parityInfo.bounds,heightAt:legacySelvaHeight,bedAt:legacySelvaBed,pathAt:legacySelvaPath,bankAt:legacySelvaBank,depthAt:legacySelvaDepth,colliders:Object.freeze(colliders.slice()),
   objective:parityInfo.items[0],legacy:parityInfo,fogColor,sceneryTorches:Object.freeze(torchLights.map(({x,y,z})=>Object.freeze({x,y,z}))),ready:Promise.all([Promise.all(textureTasks),surface.ready]).then(([base,details])=>[...base,...details]),update,updateSurface:surface.update,
   setFarol(id,on){if(!Number.isInteger(id)||!markerRunes[id])return false;markerRunes[id].material=on?fire:inactive;markerLights[id].enabled=Boolean(on);return true;},
   setStarTaken(on){starNode.enabled=!on;},

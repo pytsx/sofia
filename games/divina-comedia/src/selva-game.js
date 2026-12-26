@@ -34,9 +34,9 @@ const torchLines=[
   'Três fogos. Quatro sombras. Vamos ao rio.'
 ]
 const isOrigin=id=>starters.includes(id)
-const defaultSave=()=>({version:1,chapter:0,origin:null,lit:[],bossDefeated:false,starTaken:false,completed:false,rank:0,memories:0,difficulty:1})
+const defaultSave=(seed=234890)=>({version:1,chapter:0,seed,origin:null,lit:[],bossDefeated:false,starTaken:false,completed:false,rank:0,memories:0,difficulty:1})
 export function validateSelvaCheckpoint(raw,legacy){
-  if(!raw||raw.version!==1||raw.chapter!==0||!isOrigin(raw.origin)||!Array.isArray(legacy?.items)||legacy.items.length!==3||
+  if(!raw||raw.version!==1||raw.chapter!==0||((raw.seed??234890)!==(legacy?.seed??234890))||!isOrigin(raw.origin)||!Array.isArray(legacy?.items)||legacy.items.length!==3||
     !Array.isArray(raw.lit)||!['bossDefeated','starTaken','completed'].every(k=>typeof raw[k]==='boolean')||
     ![.57,1,1.55].includes(raw.difficulty))return null
   const ids=legacy.items.map((item,i)=>item.id??i)
@@ -45,7 +45,7 @@ export function validateSelvaCheckpoint(raw,legacy){
     !Number.isInteger(raw.rank)||raw.rank<1||raw.rank>3)return null
   const earned=Number(raw.lit.length>0)+Number(raw.starTaken)
   if(raw.rank>1+earned||raw.memories!==earned-(raw.rank-1))return null
-  return {version:1,chapter:0,origin:raw.origin,lit:[...raw.lit],bossDefeated:raw.bossDefeated,starTaken:raw.starTaken,
+  return {version:1,chapter:0,seed:legacy.seed??234890,origin:raw.origin,lit:[...raw.lit],bossDefeated:raw.bossDefeated,starTaken:raw.starTaken,
     completed:raw.completed,rank:raw.rank,memories:raw.memories,difficulty:raw.difficulty}
 }
 function seeded(seed){
@@ -56,6 +56,18 @@ export const resolveSelvaGuard=({guard,shield,dash,hurt,yaw,position,origin,area
   if(dash>0||hurt>.16)return 'evaded'
   if(area||!shield||!origin||Math.abs(turn(yaw,angle(position,origin)))>=C.guard.cone)return 'hit'
   return guard<C.guard.perfectWindow?'parry':'block'
+}
+
+// Hostile shots are not emitted by Chapter 0's canonical beasts/guardian.
+// Keep the shared legacy return semantics isolated: only a perfect frontal
+// guard can reuse the intercepted shot, from the existing sweep's selected
+// contact sample. The return still travels through ordinary scenery/actor tests.
+export function reflectSelvaProjectile(projectile,contact,sourceEye,status){
+  if(projectile.kind!=='enemy'||status!=='parry'||!finite(contact)||!finite(sourceEye))return null
+  const dx=sourceEye.x-contact.x,dy=sourceEye.y-.29-contact.y,dz=sourceEye.z-contact.z
+  const speed=23/Math.max(.01,Math.hypot(dx,dy,dz))
+  return {...projectile,...point(contact),kind:'ice',source:'player',life:3.5,
+    vx:dx*speed,vy:dy*speed,vz:dz*speed}
 }
 
 export function createSelvaGame({legacy,heightAt,canOccupy,canSee,canSpawn=canOccupy,initial}={}){
@@ -75,7 +87,7 @@ export function createSelvaGame({legacy,heightAt,canOccupy,canSee,canSpawn=canOc
     for(let i=1;i<count;i++)if(!canOccupy(a.x+(b.x-a.x)*i/count,a.z+(b.z-a.z)*i/count,.07))return false
     return true
   })
-  let progress=validateSelvaCheckpoint(initial,legacy)??defaultSave()
+  let progress=validateSelvaCheckpoint(initial,legacy)??defaultSave(legacy.seed??234890)
   let mode,ticks,remainder,player,guide,enemies,projectiles,warnings,cooldowns,events,rng,serial,shotSerial,waveDelay,chargeSpent,secondarySlot,pending
   const time=()=>ticks/HZ
   const emit=(type,data={})=>{if(events.length>=256)events.shift();events.push({type,...clone(data)})}
@@ -139,7 +151,7 @@ export function createSelvaGame({legacy,heightAt,canOccupy,canSee,canSpawn=canOc
     return false
   }
   function restart(){resetVisit();emit('restart',{progress:save()})}
-  function reset(){progress=defaultSave();resetVisit();persist()}
+  function reset(){progress=defaultSave(legacy.seed??234890);resetVisit();persist()}
   function target(){return currentTorch()??boss()??(!progress.bossDefeated?grounded({x:bossSpawn[1],z:bossSpawn[2]}):exit)}
   function finishTorch(o){
     if(o!==currentTorch()||progress.lit.includes(o.id))return false
@@ -395,10 +407,11 @@ export function createSelvaGame({legacy,heightAt,canOccupy,canSee,canSpawn=canOc
       if(!hit){Object.assign(b,end);if(b.life>0)kept.push(b);continue}
       if(hit===player){
         const source=alive().find(e=>e.id===b.source)
-        if(hurt(source,b.damage,false,source)==='parry'&&source){
-          const dx=source.x-b.x,dy=eye(source)-.29-b.y,dz=source.z-b.z,speed=23/Math.max(.01,Math.hypot(dx,dy,dz))
-          Object.assign(b,{kind:'ice',source:'player',life:3.5,vx:dx*speed,vy:dy*speed,vz:dz*speed})
-          kept.push(b);emit('reflection',{id:b.id})
+        const contact={x:from.x+dx*fraction,y:from.y+(end.y-from.y)*fraction,z:from.z+dz*fraction}
+        const status=hurt(source,b.damage,false,source)
+        const returned=reflectSelvaProjectile(b,contact,source?{x:source.x,y:eye(source),z:source.z}:null,status)
+        if(returned){
+          kept.push(returned);emit('reflection',{id:b.id})
         }
       }else{
         const rupture=b.kind==='fire'&&hit.frozenUntil>time()
@@ -585,6 +598,7 @@ export function createSelvaGame({legacy,heightAt,canOccupy,canSee,canSpawn=canOc
       'Aponte para o farol e use '+(selvaGifts[progress.origin]?.name??'seu dom')+' · '+(selvaGifts[progress.origin]?.key??'')+' + clique'):
       stage==='boss'?'Supere a Fome da Loba':'Descer ao Aqueronte'
     const active=mode==='play'
+    const pressure=progress.bossDefeated?null:{...referenceWavePressure(progress.lit.length,4),count:enemies.length,delay:Math.max(0,waveDelay)}
     const movement={allowSprint:active&&player.energy>1.5&&!player.shield&&!player.aim&&!player.walk,
       speedMultiplier:active?(player.shield?M.guardSpeed/M.walkSpeed:1)*(player.aim?M.aimMultiplier:player.walk?M.slowMultiplier:1):0,
       dashSpeed:active&&player.dash>0?M.dashSpeed:0,dashDirection:clone(player.dashDirection)}
@@ -595,7 +609,7 @@ export function createSelvaGame({legacy,heightAt,canOccupy,canSee,canSpawn=canOc
       slots:selvaSlots.map((id,i)=>({id,key:String(i+1),name:id==='sword'?'Espada':selvaGifts[id].name,available:unlock(id),
         rank:id==='sword'?1:rank(id),cooldown:id==='sword'?Math.max(0,player.wait):remaining(id),cost:spec(id)?.cost??0,
         alt:selvaGifts[id]?.alt??'Guarda glacial',color:selvaGifts[id]?.color??'#fafafa'})),
-      mission:{stage,title:'Etapa '+Math.min(completed+1,4)+'/4 · '+title,completed,total:4,target:point(t),nearby:near?{kind:near.kind,id:near.id??null,label:near.label}:null,
+      mission:{stage,pressure,title:'Etapa '+Math.min(completed+1,4)+'/4 · '+title,completed,total:4,target:point(t),nearby:near?{kind:near.kind,id:near.id??null,label:near.label}:null,
         distance:dist(player.position,t),finished:progress.bossDefeated},
       torches:torches.map(o=>({...o,lit:progress.lit.includes(o.id)})),
       enemies:enemies.map(e=>({id:e.id,kind:e.kind,x:e.x,y:e.y,z:e.z,yaw:e.yaw,hp:e.hp,max:e.max,boss:e.boss,

@@ -129,7 +129,7 @@ export async function startSelvaRuntime({runtime,canvas,forest,character,charact
   for(const selector of ['.chapter','.objective','.controls','#crosshair','#message']){
     canvas.ownerDocument.querySelector(selector)?.setAttribute('hidden','');
   }
-  ui=createGameUI({root:canvas.parentElement,storage,validateCheckpoint:(raw,profile)=>{
+  ui=createGameUI({root:canvas.parentElement,storage,map:forest,validateCheckpoint:(raw,profile)=>{
     const valid=validateSelvaCheckpoint(raw,legacy);
     return valid&&valid.origin===profile.origin&&valid.difficulty===profile.difficulty?valid:null;
   },callbacks:{

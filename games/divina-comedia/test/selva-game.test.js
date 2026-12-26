@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {createSelvaGame,selvaGifts,selvaSlots,resolveSelvaGuard,validateSelvaCheckpoint} from '../src/selva-game.js'
+import {createSelvaGame,selvaGifts,selvaSlots,resolveSelvaGuard,reflectSelvaProjectile,validateSelvaCheckpoint} from '../src/selva-game.js'
 import {REFERENCE_GIFTS,REFERENCE_SLOTS,REFERENCE_RULES} from '../src/legacy-reference.js'
 
 const ref=JSON.parse(readFileSync(new URL('./fixtures/travessia-f23870a9-reference.json',import.meta.url),'utf8'))
@@ -145,6 +145,33 @@ test('pause freezes time, waves are bounded, spawn port respected, directional g
   assert.equal(resolveSelvaGuard({...guard,origin:back}),'hit')
   assert.equal(resolveSelvaGuard({...guard,origin:front,area:true}),'hit')
   assert.equal(resolveSelvaGuard({...guard,origin:back,dash:.1}),'evaded')
+})
+
+// Travessia f23870a9 jogo.js:668–692, 761–782: a frontal perfect
+// guard (<.33 s) reuses an intercepted enemy shot with its existing damage,
+// converts it to ice, and retargets the source at 23 m/s for 3.5 seconds.
+// This is an isolated return contract, NOT a playable hostile-shot scenario:
+// the original Selva uses no arauto and Fome da Loba has its Guardian spec.
+test('latent hostile projectile return requires perfect frontal guard and starts at resolved contact',()=>{
+  const position={x:0,y:0,z:0},source={x:0,y:1.1,z:-5}
+  const guard={guard:.32,shield:true,dash:0,hurt:0,yaw:0,position,origin:source}
+  const shot={id:7,kind:'enemy',source:3,damage:13,life:.8,x:0,y:1.2,z:-.9,vx:0,vy:0,vz:9}
+  const contact={x:0,y:1.2,z:-.75}
+  const returned=reflectSelvaProjectile(shot,contact,source,resolveSelvaGuard(guard))
+  assert.equal(returned.id,shot.id)
+  assert.equal(returned.damage,shot.damage)
+  assert.equal(returned.kind,'ice')
+  assert.equal(returned.source,'player')
+  assert.equal(returned.life,3.5)
+  assert.deepEqual({x:returned.x,y:returned.y,z:returned.z},contact)
+  assert.ok(Math.abs(Math.hypot(returned.vx,returned.vy,returned.vz)-23)<1e-9)
+  assert.ok(returned.vz<0&&returned.vy<0)
+  assert.equal(shot.kind,'enemy');assert.equal(shot.z,-.9)
+  for(const change of [{guard:.33},{origin:{...source,z:5}},{area:true},{dash:.1},{hurt:.17},{shield:false}]){
+    assert.equal(reflectSelvaProjectile(shot,contact,source,resolveSelvaGuard({...guard,...change})),null)
+  }
+  assert.equal(reflectSelvaProjectile({...shot,kind:'holy'},contact,source,'parry'),null)
+  assert.equal(reflectSelvaProjectile(shot,contact,null,'parry'),null)
 })
 
 test('actual melee anticipation produces frontal glacial parry; rear exposure takes damage',()=>{

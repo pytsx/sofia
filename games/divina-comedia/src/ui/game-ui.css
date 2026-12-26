@@ -28,3 +28,5 @@
 .dc-ui .dc-hit{color:#ffd69c;font-weight:700;text-shadow:0 0 8px #ff9224,0 1px 4px #000}.dc-ui .dc-boss-hint{display:block;max-width:360px;font-size:12px;color:#ded0b7;margin-top:3px;text-shadow:0 1px 5px #000}
 
 .dc-ui .dc-audio-setting{display:grid;grid-template-columns:1fr auto;gap:7px}.dc-ui .dc-audio-setting input{grid-column:1/-1;width:100%;accent-color:var(--dc-gold)}
+
+.dc-panel canvas{width:min(280px,100%);height:auto;border:1px solid var(--dc-gold)}.dc-chart-key{display:inline-block;padding:3px 5px;color:var(--dc-muted)}

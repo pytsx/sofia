@@ -113,6 +113,10 @@ function playSelection(map,ports,reference){
     game.step(dt,{position:p,yaw,pitch,actualSpeed:p.actualSpeed,velocityX:p.vx,velocityZ:p.vz,primaryPressed,interactPressed,secondaryHeld,dashPressed});
     const events=game.drainEvents();
     for(const event of events){
+      // The legacy chapter has only melee beasts and the charge/warning guardian.
+      // Do not fabricate a ranged enemy to exercise a later-chapter contract.
+      if(event.type==='projectile')assert.notEqual(event.kind,'enemy');
+      assert.notEqual(event.type,'reflection');
       if(event.type==='phase')phases.push(event.phase);
       if(event.type==='dash')dashes++;
       if(event.type==='farol')lit.push(event.id);
