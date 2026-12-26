@@ -7,7 +7,7 @@ const text=(el,value)=>{if(el.textContent!==value)el.textContent=value;};
 /** Map the Selva game contract; only the runtime owns effects or progress. */
 export function projectGameSnapshot(s={},view={}){
   const p=s.player??{},m=s.mission??{};
-  return projectHUD({hp:p.hp,maxHp:p.max,mana:p.mana,energy:p.energy,slots:s.slots?.filter(x=>x.available),equipped:p.activeSlot,title:'Selva Escura',objective:m.title,distance:m.distance,interact:m.nearby?.label??view.interact,interactKey:!(m.nearby?.kind==='farol'&&m.completed>0),marker:view.marker,focusedEnemy:s.focusedEnemy,hurt:view.hurt,completed:m.finished,firstPerson:view.firstPerson,locked:view.locked,subtitle:view.subtitle,notice:view.notice,dialogue:view.dialogue});
+  return projectHUD({hp:p.hp,maxHp:p.max,mana:p.mana,energy:p.energy,slots:s.slots?.filter(x=>x.available),equipped:p.activeSlot,title:'Selva Escura',objective:m.title,distance:m.distance,interact:m.nearby?.label??view.interact,interactKey:!(m.nearby?.kind==='farol'&&m.completed>0),marker:view.marker,focusedEnemy:s.focusedEnemy,hurt:view.hurt,completed:m.finished,firstPerson:view.firstPerson,locked:view.locked,subtitle:view.subtitle,notice:view.notice,dialogue:s.dialogue??view.dialogue});
 }
 export function createGameUI({root,callbacks={},storage,validateCheckpoint=()=>null,map=null}={}){
   if(!root?.ownerDocument)throw new TypeError('Game UI root required');
@@ -26,14 +26,24 @@ export function createGameUI({root,callbacks={},storage,validateCheckpoint=()=>n
     if(overlay.hidden)modalFocus=doc.activeElement;screen=kind;overlay.hidden=false;hud.inert=true;hud.setAttribute('aria-hidden','true');if(canvas)canvas.inert=true;
     panel.replaceChildren(node('div','dc-eyebrow',overline));const h=node('h2','',title);h.id='dc-panel-title';panel.append(h);panel.focus({preventScroll:true});
   }
-  function close(){if(overlay.hidden)return;screen='';overlay.hidden=true;hud.inert=false;hud.removeAttribute('aria-hidden');if(canvas)canvas.inert=false;(modalFocus?.isConnected&&!modalFocus.closest?.('.dc-overlay')?modalFocus:canvas)?.focus?.({preventScroll:true});modalFocus=null;}
+  function close(){if(overlay.hidden)return;screen='';lastMode='';overlay.hidden=true;hud.inert=false;hud.removeAttribute('aria-hidden');if(canvas)canvas.inert=false;(modalFocus?.isConnected&&!modalFocus.closest?.('.dc-overlay')?modalFocus:canvas)?.focus?.({preventScroll:true});modalFocus=null;}
   function pause(){if(screen)return;invoke('onPause',true);showPause();}
   function showPause(){open('paused','Pausa','A JORNADA ESPERA');button('Retomar jornada',()=>{close();invoke('onPause',false);},true);button('Reiniciar checkpoint',()=>confirmRestart(false));button('Menu principal',()=>{invoke('onTitle');showTitle();});}
   function confirmRestart(fresh){open('confirm','Recomeçar?','CONFIRMAR');panel.append(node('p','','O progresso atual desde o último checkpoint será perdido.'));button('Voltar',showPause,true);button('Reiniciar',()=>{if(fresh)invoke('onReset',profile);else invoke('onRestart');close();});}
   function showTitle(){
     invoke('onPause',true);open('title','Divina Comédia','O NOME QUE VOLTOU');panel.append(node('p','dc-title-copy','Nel mezzo del cammin di nostra vita.'));
     const saved=store.read();if(saved?.checkpoint)button('Continuar · Selva Escura',()=>{profile=saved.profile;close();invoke('onContinue',saved.profile,saved.checkpoint);},true);
+    if(store.list().filter(entry=>entry.checkpoint).length>1)button('Outros perfis',showProfiles);
     button('Iniciar campanha',()=>showProfile(saved?.profile),!saved?.checkpoint);panel.append(node('p','dc-footnote','Sofia · Canto I — Selva Escura'+(map?' · Seed '+map.legacy.seed:'')+'. Os demais reinos ainda não estão disponíveis nesta versão.'));
+  }
+  function showProfiles(){
+    open('profiles','Perfis da Selva','CAMPANHA');
+    for(const entry of store.list().filter(record=>record.checkpoint)){
+      button(entry.profile.name+' · '+(entry.checkpoint.completed?'Selva concluída':'Continuar'),()=>{
+        profile=entry.profile;close();invoke('onContinue',entry.profile,entry.checkpoint);
+      });
+    }
+    button('Voltar',showTitle,true);
   }
   function showProfile(previous){
     open('profile','Campanha','NOME DO PEREGRINO');const label=node('label','','Nome do peregrino'),input=node('input','dc-input');input.type='text';input.maxLength=22;input.value=previous?.name??'Dante';input.autocomplete='off';label.append(input);panel.append(label);
@@ -41,16 +51,24 @@ export function createGameUI({root,callbacks={},storage,validateCheckpoint=()=>n
     if(map)panel.append(node('p','dc-footnote','Mapa canônico · seed '+map.legacy.seed+' · comparação reproduzível'));
     panel.append(node('p','','Escolha o dom inicial na próxima etapa.'));
     const advance=()=>{profile=createProfile({name:input.value,origin:previous?.origin,difficulty:Number(select.value)});close();invoke('onReset',profile);showChoose();};
-    button('Avançar',()=>{if(store.read()?.checkpoint){open('confirm','Recomeçar?','CONFIRMAR');panel.append(node('p','','Ao escolher o novo dom, o checkpoint desta campanha será substituído.'));button('Retornar',()=>showProfile(previous),true);button('Recomeçar',advance);}else advance();},true);button('Voltar',showTitle);input.focus({preventScroll:true});
+    button('Avançar',()=>{if(store.read(input.value)?.checkpoint){open('confirm','Recomeçar?','CONFIRMAR');panel.append(node('p','','Ao escolher o novo dom, o checkpoint desta campanha será substituído.'));button('Retornar',()=>showProfile(previous),true);button('Recomeçar',advance);}else advance();},true);button('Voltar',showTitle);input.focus({preventScroll:true});
   }
   function showChoose(){
     open('choose','O primeiro dom','CANTO I · SELVA ESCURA');panel.append(node('p','','A escolha desperta um dom; os demais permanecem selados.'));
     STARTERS.forEach(id=>{const b=button(GIFTS[id].name,()=>{profile=createProfile({...profile,origin:id});close();invoke('onChoose',id);},true);b.prepend(giftIcon(doc,id));b.append(node('small','',GIFTS[id].description));});
   }
   function showDialogue(dialogue){
+    if(screen==='dialogue'){text(panel.querySelector('.dc-dialogue-line'),dialogue.line);return;}
     open('dialogue',dialogue.who||'Virgílio','DIÁLOGO');panel.append(node('p','dc-dialogue-line',dialogue.line));dialogue.answers.forEach(answer=>button(answer.label,()=>invoke('onAnswer',answer.id)));
-    button('Continuar',()=>{close();invoke('onDialogueEnd');},true);
+    button('Encerrar conversa',()=>{close();invoke('onDialogueEnd');},true);
   }
+  function showScene({who,line,exit}){
+    if(screen==='scene'){text(panel.querySelector('.dc-scene-speaker'),who);text(panel.querySelector('.dc-dialogue-line'),line);return;}
+    open('scene',exit?'O primeiro limiar':'Selva Escura','CANTO I · INFERNO');
+    panel.append(node('div','dc-scene-speaker',who),node('p','dc-dialogue-line',line));
+    button('Pular cena',()=>invoke('onSkipScene'),true);
+  }
+  function endScene(){if(screen==='scene'){close();lastMode='';}}
   function showPanel(kind){
     if(screen)return false;invoke('onPause',true);const title={map:'Mapa',atlas:'Atlas',grimoire:'Dons',settings:'Configurações'}[kind];if(!title){invoke('onPause',false);return false;}open('panel',title,'CANTO I · SELVA ESCURA');
     if(kind==='grimoire'){const slots=latestSnapshot?.slots??[];for(const item of slots){if(!Object.hasOwn(GIFTS,item.id)||item.id==='sword')continue;const gift=GIFTS[item.id],row=node('div','dc-gift-row');row.append(giftIcon(doc,item.id),node('strong','',gift.name),node('small','',item.available?gift.description:'Selado'));if(item.available&&item.rank<3&&latestSnapshot?.memories>0&&callbacks.onImprove){const b=node('button','dc-button','Evoluir · 1 memória');b.type='button';b.addEventListener('click',()=>{close();invoke('onPause',false);invoke('onImprove',item.id);});row.append(b);}panel.append(row);}}
@@ -98,15 +116,15 @@ export function createGameUI({root,callbacks={},storage,validateCheckpoint=()=>n
     q('.dc-wound').style.opacity=String(s.hurt);renderSlots(s);
     const sub=q('[data-dc=subtitle]');sub.hidden=!s.subtitle?.line;text(sub.firstElementChild,s.subtitle?.who??'');text(sub.lastElementChild,s.subtitle?.line??'');
     const notice=q('[data-dc=notice]');notice.hidden=!s.notice;text(notice,s.notice);
-    if(s.dialogue){const key=JSON.stringify(s.dialogue);if(key!==dialogueKey&&!['title','profile'].includes(screen)){dialogueKey=key;showDialogue(s.dialogue);}}else dialogueKey='';
-    const mode=snapshot.mode;if(mode!==lastMode){lastMode=mode;if(!['title','profile','confirm','dialogue'].includes(screen)){if(mode==='choose')showChoose();else if(mode==='paused'&&!screen)showPause();else if(mode==='dead'||mode==='complete')showTerminal(mode);else if(mode==='play'&&screen==='choose')close();}}
+    if(s.dialogue){const key=JSON.stringify(s.dialogue);if(key!==dialogueKey&&!['title','profile','profiles','scene'].includes(screen)){dialogueKey=key;showDialogue(s.dialogue);}}else dialogueKey='';
+    const mode=snapshot.mode;if(mode!==lastMode){lastMode=mode;if(!['title','profile','profiles','confirm','dialogue','scene'].includes(screen)){if(mode==='choose')showChoose();else if(mode==='paused'&&!screen)showPause();else if(mode==='dead'||mode==='complete')showTerminal(mode);else if(mode==='play'&&screen==='choose')close();}}
   }
   function keyboard(e){
     if(disposed)return;
-    if(!overlay.hidden){if(e.key==='Tab'){const items=[...panel.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled])')];if(!items.length){e.preventDefault();return;}if(e.shiftKey&&(doc.activeElement===items[0]||doc.activeElement===panel)){e.preventDefault();items.at(-1).focus();}else if(!e.shiftKey&&(doc.activeElement===items.at(-1)||doc.activeElement===panel)){e.preventDefault();items[0].focus();}}else if(e.key==='Escape'&&['paused','panel'].includes(screen)){e.preventDefault();e.stopImmediatePropagation();close();invoke('onPause',false);}return;}
+    if(!overlay.hidden){if(e.key==='Tab'){const items=[...panel.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled])')];if(!items.length){e.preventDefault();return;}if(e.shiftKey&&(doc.activeElement===items[0]||doc.activeElement===panel)){e.preventDefault();items.at(-1).focus();}else if(!e.shiftKey&&(doc.activeElement===items.at(-1)||doc.activeElement===panel)){e.preventDefault();items[0].focus();}}else if(e.key==='Escape'&&screen==='dialogue'){e.preventDefault();e.stopImmediatePropagation();close();invoke('onDialogueEnd');}else if(e.key==='Escape'&&screen==='scene'){e.preventDefault();e.stopImmediatePropagation();invoke('onSkipScene');}else if(e.key==='Escape'&&['paused','panel'].includes(screen)){e.preventDefault();e.stopImmediatePropagation();close();invoke('onPause',false);}return;}
     // The host handles native pointer-lock Escape and movement release. An unlocked Escape opens pause.
     if(e.key==='Escape'&&!doc.pointerLockElement&&!e.repeat){e.preventDefault();e.stopImmediatePropagation();pause();}
   }
   q('.dc-pause').addEventListener('click',pause);q('.dc-improve').addEventListener('click',()=>invoke('onImprove')); doc.addEventListener('keydown',keyboard,true);
-  return {update,showTitle,showPause,showChoose,showPanel,readSave:store.read,save:store.write,profile:()=>({...profile}),isModal:()=>!overlay.hidden,dispose(){disposed=true;doc.removeEventListener('keydown',keyboard,true);if(canvas)canvas.inert=false;element.remove();}};
+  return {update,showTitle,showPause,showChoose,showPanel,showScene,endScene,readSave:store.read,save:store.write,profile:()=>({...profile}),isModal:()=>!overlay.hidden,dispose(){disposed=true;doc.removeEventListener('keydown',keyboard,true);if(canvas)canvas.inert=false;element.remove();}};
 }

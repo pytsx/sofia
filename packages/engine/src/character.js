@@ -22,7 +22,7 @@ export function advanceCharacter(state,{strafe,forward,run=false,jump=false},yaw
   walkSpeed=responsiveMovement.walkSpeed,runSpeed=responsiveMovement.runSpeed,
   acceleration=responsiveMovement.acceleration,braking=responsiveMovement.braking,
   reversal=responsiveMovement.reversal,turnSpeed=responsiveMovement.turnSpeed,
-  heightAt=()=>0,canOccupy=()=>true,speedMultiplier=1,overrideVelocity=null,jumpSpeed=5.9,gravity=16
+  heightAt=()=>0,canOccupy=()=>true,speedMultiplier=1,overrideVelocity=null,externalVelocity=null,jumpSpeed=5.9,gravity=16
 }={}){
   if(!Number.isFinite(dt)||dt<0||dt>.1)throw new RangeError('Invalid fixed character step');
   if(![walkSpeed,runSpeed,acceleration,braking,reversal,turnSpeed].every(v=>Number.isFinite(v)&&v>0)||
@@ -43,6 +43,13 @@ export function advanceCharacter(state,{strafe,forward,run=false,jump=false},yaw
     if(![overrideVelocity.x,overrideVelocity.z].every(Number.isFinite)||Math.hypot(overrideVelocity.x,overrideVelocity.z)>30)
       throw new RangeError('Invalid dash velocity');
     moveX=overrideVelocity.x;moveZ=overrideVelocity.z;
+  }
+  // Independent world current enters the same bounded collision sweep;
+  // it does not change the actor's input/dash inertia or next-tick velocity.
+  if(externalVelocity!==null){
+    if(![externalVelocity.x,externalVelocity.z].every(Number.isFinite)||Math.hypot(externalVelocity.x,externalVelocity.z)>2)
+      throw new RangeError('Invalid external velocity');
+    moveX+=externalVelocity.x;moveZ+=externalVelocity.z;
   }
   const steps=Math.max(1,Math.ceil(Math.hypot(moveX,moveZ)*dt/.06));
   const substep=dt/steps;

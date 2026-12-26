@@ -112,7 +112,7 @@ export function createAudioMixer({app,camera,assets,cues,maxEffects=8}){
   }
   function say(id){
     if(!Object.hasOwn(atlas,id)||atlas[id].bus!=='voice'||disposed)return false;
-    stopVoice();desiredVoice=id;playVoice();return true;
+    stopVoice();desiredVoice=volumes.master&&volumes.voices?id:null;playVoice();return true;
   }
   function effect(id,position=null,{scale=1,pitch=1}={}){
     if(!Object.hasOwn(atlas,id)||atlas[id].bus!=='effect'||!available()||!volumes.master||!volumes.effects)return false;
@@ -150,8 +150,9 @@ export function createAudioMixer({app,camera,assets,cues,maxEffects=8}){
     for(const v of fx)if(v.slot)v.slot.volume=volumeFor(atlas[v.slot.name])*(v.scale??1);
     return {...volumes};
   }
+  function silence(){stopVoice();desiredVoice=null;}
   function reset(){
-    stopVoice();desiredVoice=null;
+    silence();
     for(const v of fx){if(v.slot)v.entity.sound.removeSlot(v.slot.name);v.slot=null;}
     for(const [id] of tracks)musicEmitter.sound.removeSlot(id);
     tracks.clear();desiredTrack=null;
@@ -162,6 +163,6 @@ export function createAudioMixer({app,camera,assets,cues,maxEffects=8}){
     for(const asset of owned){try{asset.unload();app.assets?.remove(asset);}catch{}}
     loaded.clear();owned.clear();
   }
-  return {start,pause,setMusic,say,effect,update,setVolumes,getVolumes:()=>({...volumes}),reset,dispose,
+  return {start,pause,setMusic,say,silence,effect,update,setVolumes,getVolumes:()=>({...volumes}),reset,dispose,
     diagnostics:()=>({started,paused,loaded:[...loaded.keys()],tracks:[...tracks.keys()],effects:fx.filter(v=>v.slot&&!v.slot.isStopped).length,voice:voice?.id??null})};
 }

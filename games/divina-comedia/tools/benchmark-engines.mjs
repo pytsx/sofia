@@ -199,6 +199,7 @@ async function initialize(page,engine,origin,o){
   await page.getByRole('textbox',{name:'Nome do peregrino'}).fill('Benchmark');
   await page.getByRole('button',{name:'Avançar',exact:true}).click();
   await page.getByRole('button',{name:/^Brasa/}).click();
+  await page.getByRole('button',{name:'Pular cena',exact:true}).click();
  }
  const s=await waitState(page,engine,p=>p.mode==='play'&&p.seed===SEED&&p.world==='legacy-selva'&&distance(p,{x:0,z:43})<.6&&p.view==='first',{timeout:120000});
  if(s.farois!==0)throw Error('Benchmark requires fresh canonical campaign');

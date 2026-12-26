@@ -1,4 +1,8 @@
 import {moveIntent} from '@sofia/engine';
+// Original three f32 physical wave components (relevo.js + waves.js at
+// f23870a9). Gameplay current is independent of native PBR UV animation.
+const waveCoefficients=new Float32Array([1.3,.86,2,.052,2.8,-.82,2.6,.023,-.45,1.58,1.94,.027]);
+const ease=value=>{const t=Math.min(1,Math.max(0,value));return t*t*(3-2*t);};
 
 /** World queries belong to the native scene adapter, not the combat rules.
  * Match the canonical map's circle-clearance and 2D sight authority; no
@@ -6,8 +10,8 @@ import {moveIntent} from '@sofia/engine';
  * Physical vertical character support remains the native movement contract.
  */
 export function createLegacyWorldPorts(map){
-  const {bounds,colliders,heightAt,depthAt,legacy}=map;
-  if(typeof depthAt!=='function')throw TypeError('Legacy map must expose its authoritative river depth');
+  const {bounds,colliders,heightAt,bankAt,depthAt,legacy}=map;
+  if(typeof depthAt!=='function'||typeof bankAt!=='function')throw TypeError('Legacy map must expose its authoritative river depth');
   const inside=(x,z,r)=>x>=bounds.minX+r&&x<=bounds.maxX-r&&z>=bounds.minZ+r&&z<=bounds.maxZ-r;
   // Travessia's player actor has radius .38. Explicit nonplayer radii remain
   // the responsibility of the simulation.
@@ -38,5 +42,22 @@ export function createLegacyWorldPorts(map){
     const rise=heightAt(x+.45*dx,z+.45*dz)-heightAt(x,z);
     return water*Math.max(.58,Math.min(1.06,1-rise*.85));
   };
-  return {heightAt,canOccupy,canSpawn,canSee,movementScale};
+  // Legacy bodies express y relative to terrain; Sofia exposes absolute
+  // feet height. Translate at this boundary and keep water force in m/s.
+  // The original permits shallow immersion while jumping (<.95m above bed).
+  const currentVelocity=(position,{time=0,swell=1}={})=>{
+    const {x,y,z}=position;
+    if(![x,y,z,time,swell].every(Number.isFinite)||time<0||swell<0||swell>2)throw RangeError('Invalid water current sample');
+    const ground=heightAt(x,z),relativeY=Math.max(0,y-ground),depth=-.012*x-ground;
+    if(isBridge(x,z)||bankAt(x,z)>1||relativeY>.95||depth<=0)return {x:0,z:0};
+    let h=0;
+    for(let i=0;i<waveCoefficients.length;i+=4){
+      const s=Math.sin(x*waveCoefficients[i]+z*waveCoefficients[i+1]-time*waveCoefficients[i+2]);
+      h+=waveCoefficients[i+3]*(s+.18*(s*s-.5));
+    }
+    const immersed=Math.max(0,depth+h*swell*ease((depth-.01)/.37)-relativeY);
+    const fraction=Math.min(1,immersed/.62);
+    return {x:.52*fraction*fraction,z:.04*fraction*fraction};
+  };
+  return {heightAt,canOccupy,canSpawn,canSee,movementScale,currentVelocity};
 }

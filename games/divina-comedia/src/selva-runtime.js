@@ -11,13 +11,15 @@ import {createCombatAnimationPresenter} from './combat-animation.js';
 import {createSelvaAudio} from './selva-audio.js';
 import {missionMarker} from './ui/hud-projection.js';
 import {createSelvaVfx} from './selva-vfx.js';
+import {SELVA_SCENES} from './selva-narrative.js';
+import {createSceneSequence} from './scene-sequence.js';
 
 /** Native host composition. Simulation owns rules, player controller owns
  * actual movement and terrain contact, UI consumes only observed state. */
 export async function startSelvaRuntime({runtime,canvas,forest,character,characterFile,status,diagnostics,lowQuality=false,legacyArms=true}){
   const app=runtime.app,ports=createLegacyWorldPorts(forest),legacy=forest.legacy;
-  const newGame=initial=>createSelvaGame({legacy,...ports,initial});
-  let game=newGame(),snapshot=game.snapshot(),ui,input,frameCount=0;
+  const newGame=(initial,playerName)=>createSelvaGame({legacy,...ports,initial,playerName});
+  let game=newGame(),snapshot=game.snapshot(),ui,input,frameCount=0,atmosphere=null;
   let subtitle=null,subtitleUntil=0,notice='',noticeUntil=0,hurtAt=-Infinity,hitAt=-Infinity;
   const metrics=diagnostics?createFrameMetrics():null;let statsLabel,lastStats=0;
   if(new URLSearchParams(location.search).has('diagnostics')){
@@ -39,7 +41,7 @@ export async function startSelvaRuntime({runtime,canvas,forest,character,charact
     allowJump:true,lockInThird:true,scrollZoom:false,movementPolicy:actual=>({...snapshot.player.movement,
       speedMultiplier:snapshot.player.movement.speedMultiplier*ports.movementScale(controller.state,{
         ...actual,yaw:controller.heading,grounded:controller.state.grounded
-      })
+      }),externalVelocity:ports.currentVelocity(controller.state,{time:snapshot.time,swell:1+(atmosphere?.state.rain??0)*.14+(atmosphere?.state.storm??0)*.23})
     })
   });
   controller.camera.camera.clearColor=forest.fogColor;
@@ -49,7 +51,6 @@ export async function startSelvaRuntime({runtime,canvas,forest,character,charact
   const skyOptions={profile:selvaAtmosphereProfile(legacy.seed),
     background:app.root.findByName('Firmamento'),light:app.root.findByName('Luar entre copas'),
     camera:controller.camera,lowQuality};
-  let atmosphere=null;
   try{atmosphere=await attachAtmosphere(app,skyOptions);}
   catch(error){
     // Convolution is optional on limited drivers; the exact native sky is
@@ -74,8 +75,8 @@ export async function startSelvaRuntime({runtime,canvas,forest,character,charact
     }});
     runtime.defer(audio.dispose);
   }catch(error){console.warn('Sofia: native audio unavailable.');}
-  function startAudio(intro=false){
-    try{Promise.resolve(audio?.start()).catch(()=>{});if(intro)audio?.intro();}catch{}
+  function startAudio(){
+    try{Promise.resolve(audio?.start()).catch(()=>{});}catch{}
   }
 
 
@@ -83,13 +84,26 @@ export async function startSelvaRuntime({runtime,canvas,forest,character,charact
     controller.setInputEnabled(value);input?.setEnabled(value);
     if(value)canvas.focus({preventScroll:true});
   };
-  const playing=()=>snapshot.mode==='play'&&!ui?.isModal();
+  const playing=()=>snapshot.mode==='play'&&!ui?.isModal()&&!scene.active;
   const refresh=()=>{
     snapshot=game.snapshot();
     for(const t of snapshot.torches)if(litState.get(t.id)!==t.lit){forest.setFarol(t.id,t.lit);litState.set(t.id,t.lit);}
     const taken=snapshot.star?.taken??false;if(taken!==starState){forest.setStarTaken(taken);starState=taken;}
     visuals.sync(snapshot);
   };
+  const scene=createSceneSequence({
+    onLine:record=>{ui.showScene(record);audio?.playRecording(record.id);},
+    onEnd:({exit})=>{
+      audio?.silence();subtitle=null;subtitleUntil=0;ui.endScene();
+      if(!exit){game.pause(false);refresh();setEnabled(snapshot.mode==='play');}
+      else{audio?.pause(true);setEnabled(false);}
+    }
+  });
+  function startScene(kind){
+    setEnabled(false);combat.reset();subtitle=null;subtitleUntil=0;
+    if(kind==='intro'){game.pause(true);refresh();}
+    audio?.pause(false);scene.start(SELVA_SCENES[kind],{outro:kind==='outro'});
+  }
   const save=progress=>{
     const p=ui.profile();if(!validateSelvaCheckpoint(progress,legacy))return;
     if(!ui.save(p,progress)){notice='Não foi possível gravar o checkpoint local.';noticeUntil=performance.now()+5000;}
@@ -103,10 +117,11 @@ export async function startSelvaRuntime({runtime,canvas,forest,character,charact
       else if(event.type==='save'||event.type==='restart')save(event.progress);
       else if(event.type==='complete'){notice='Selva Escura concluída. Aqueronte ainda não está disponível nesta versão.';noticeUntil=performance.now()+6000;}
       visuals.event(event,snapshot.time);combat.event(event);audio?.event(event,snapshot);vfx.event(event,snapshot);
+      if(event.type==='complete')startScene('outro');
     }
   };
   const resetNative=()=>{
-    subtitle=null;notice='';hurtAt=hitAt=-Infinity;visuals.reset();combat.reset();audio?.reset();vfx.reset();refresh();
+    scene.cancel();ui?.endScene();subtitle=null;notice='';hurtAt=hitAt=-Infinity;visuals.reset();combat.reset();audio?.reset();vfx.reset();refresh();
     controller.resetPosition(snapshot.player.position,-snapshot.player.yaw);
   };
   const onPause=value=>{
@@ -133,9 +148,12 @@ export async function startSelvaRuntime({runtime,canvas,forest,character,charact
     const valid=validateSelvaCheckpoint(raw,legacy);
     return valid&&valid.origin===profile.origin&&valid.difficulty===profile.difficulty?valid:null;
   },callbacks:{
-    onPause,onReset(){game=newGame();resetNative();setEnabled(false);},
-    onChoose(id){game.chooseGift(id,{difficulty:ui.profile().difficulty});refresh();drainEvents();setEnabled(snapshot.mode==='play');startAudio(true);},
-    onContinue(_profile,checkpoint){game=newGame(checkpoint);resetNative();setEnabled(snapshot.mode==='play');if(snapshot.mode==='play')startAudio();},
+    onPause,onReset(profile){game=newGame(undefined,profile.name);resetNative();setEnabled(false);},
+    onChoose(id){if(!game.chooseGift(id,{difficulty:ui.profile().difficulty}))return;refresh();drainEvents();startAudio();startScene('intro');},
+    onContinue(profile,checkpoint){game=newGame(checkpoint,profile.name);resetNative();setEnabled(snapshot.mode==='play');if(snapshot.mode==='play')startAudio();},
+    onAnswer(id){if(game.answer(id)){refresh();drainEvents();}},
+    onDialogueEnd(){if(game.endDialogue()){audio?.silence();subtitle=null;subtitleUntil=0;refresh();drainEvents();setEnabled(snapshot.mode==='play');audio?.pause(false);}},
+    onSkipScene(){scene.skip();},
     onRestart(){game.restart();resetNative();drainEvents();setEnabled(snapshot.mode==='play');if(snapshot.mode==='play')startAudio();},
     onTitle(){save(game.save());onPause(true);},
     onEquip(id){game.selectSlot(id);refresh();canvas.focus({preventScroll:true});},
@@ -156,10 +174,11 @@ export async function startSelvaRuntime({runtime,canvas,forest,character,charact
     refresh();drainEvents();
     atmosphere?.update(dt,controller.camera);
     combat.update(snapshot,dt,state.actualSpeed);audio?.update(snapshot,dt,{actualSpeed:state.actualSpeed});
-    if(snapshot.mode!=='play'){setEnabled(false);audio?.pause(true);combat.reset();}
+    if(snapshot.mode!=='play'){setEnabled(false);if(!scene.active&&snapshot.mode!=='talk')audio?.pause(true);combat.reset();}
   });
   runtime.defer(fixed);
   const update=runtime.onFrame(dt=>{
+    if(scene.active){scene.update(dt);if(scene.active)audio?.update(snapshot,dt,{actualSpeed:0});}
     const state=controller.state;
     forest.update(controller.camera,{...(atmosphere?.state??{rain:0}),time:snapshot.time});
     viewmodel.update({view:controller.view,actualSpeed:state.actualSpeed,yaw:controller.heading,dt,poseOffset:combat.poseOffset});

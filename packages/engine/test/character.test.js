@@ -85,3 +85,14 @@ test('dash uses explicit authorized velocity and terrain collision, without resi
   });
   assert.ok(wall.z>=-.2);
 });
+test('world current is independently swept, cannot bypass a wall and leaves no input inertia',()=>{
+ let p=advanceCharacter(start(),{strafe:0,forward:0},0,.1,{externalVelocity:{x:.52,z:.04}});
+ assert.ok(Math.abs(p.x-.052)<1e-12);assert.ok(Math.abs(p.z-.004)<1e-12);assert.equal(p.vx,0);assert.equal(p.vz,0);
+ const stopped=advanceCharacter(p,{strafe:0,forward:0},0,.1);
+ assert.equal(stopped.x,p.x);assert.equal(stopped.z,p.z);
+ const blocked=advanceCharacter(start(),{strafe:0,forward:0},0,.1,{externalVelocity:{x:.52,z:.04},canOccupy:(x)=>x<.02});
+ assert.equal(blocked.x,0);
+ p=advanceCharacter(start(),{strafe:0,forward:0},0,.1,{externalVelocity:{x:.52,z:.04},overrideVelocity:{x:0,z:-23}});
+ assert.ok(Math.abs(p.x-.052)<1e-12);assert.ok(Math.abs(p.z+2.296)<1e-12);assert.equal(p.vx,0);assert.equal(p.vz,0);
+ assert.throws(()=>advanceCharacter(start(),{strafe:0,forward:0},0,.1,{externalVelocity:{x:3,z:0}}),/external velocity/);
+});

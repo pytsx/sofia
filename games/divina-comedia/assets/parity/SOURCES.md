@@ -80,3 +80,31 @@ bank/depth/occupancy/spawn samples and 2,065 sight cases. Independent alternate
 native bridge round trip and all three origin campaign completions use the
 existing controller/combat semantics. The alternate combat proof checks
 completion milestones, not a recorded old-engine alternate timing/HP trace.
+
+### Original river current and remaining vertical-physics boundary
+
+The player-side water-current port uses the three original f32 wave
+coefficients, crest sharpness .18, immersion threshold .95 m and current
+(.52,.04) m/s from Travessia `src/relevo.js` and `engine/src/waves.js`
+at the exact source tree above. It translates absolute native feet Y to
+the original terrain-relative Y and takes simulation time with original
+climate swell `1 + rain*.14 + storm*.23`. The displacement enters the
+same bounded collision sweep as input/dash, never adds persistent
+velocity or bypasses the bridge/obstacles. The visual PBR normal animation
+is not a second physics authority. Reproduce 648 original sample tuples:
+
+```bash
+node games/divina-comedia/tools/export-selva-water-oracle.mjs /path/to/exact/travessia
+node --test games/divina-comedia/test/legacy-selva-water.test.js games/divina-comedia/test/selva-native-campaign.test.js packages/engine/test/character.test.js
+```
+
+A real original Rapier character probe with 288 terrain resolution, all
+original cylinder solids, maxStep .42 and radius .38 can climb each of
+four isolated low rocks (one canonical, three alternate). Sofia retains
+their conservative collision circles rather than inventing an equivalent
+3D autostep solver. Their centers are outside the core south-to-north
+route: canonical (50.68,2.40), alternate (-33.18,11.69),
+(-54.02,-2.72) and (37.90,31.05), stepHeight .345-.393 m. None prevents
+the six completed native campaign replays or independent bridge crossings.
+This is an exploration-only known difference: not a claim of identical
+vertical physics, all possible slopes, or NPC current behavior.

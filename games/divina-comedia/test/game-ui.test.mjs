@@ -14,10 +14,10 @@ test('malformed and non-finite telemetry is not rendered as resources or CSS',()
 });
 test('versioned Sofia namespace does not import or overwrite the old game',()=>{
  const storage=fakeStorage();storage.entries.set('comedia.1.campanha.dante','old');const store=profileStore(storage,{validateCheckpoint:v=>v?.version===1&&v?.stage==='farol'?{version:1,stage:'farol'}:null});
- const profile=createProfile({name:'  Dántè <x> ',origin:'ice'});assert.equal(profile.name,'Dántè x');assert.equal(store.write(profile,{version:1,stage:'farol'}),true);assert.deepEqual(store.read(),{profile,checkpoint:{version:1,stage:'farol'}});assert.equal(storage.entries.get('comedia.1.campanha.dante'),'old');assert.deepEqual([...storage.entries.keys()],['comedia.1.campanha.dante',STORAGE_KEY]);
+ const profile=createProfile({name:'  Dántè <x> ',origin:'ice'});assert.equal(profile.name,'Dántè x');assert.equal(store.write(profile,{version:1,stage:'farol'}),true);assert.deepEqual(store.read(),{profile,checkpoint:{version:1,stage:'farol'}});assert.equal(storage.entries.get('comedia.1.campanha.dante'),'old');assert.deepEqual([...storage.entries.keys()],['comedia.1.campanha.dante',STORAGE_KEY+'.profiles.v1',STORAGE_KEY]);
 });
 test('corrupt, unsupported or hostile storage stays unavailable; write failures never claim save',()=>{
- const storage=fakeStorage();const store=profileStore(storage);const p=createProfile();assert.equal(store.write(p,{unknown:true}),false);assert.equal(store.read(),null);assert.equal(store.write(p),true);assert.deepEqual(store.read(),{profile:p,checkpoint:null});storage.entries.set(STORAGE_KEY,'{"version":2,"profile":{}}');assert.equal(store.read(),null);storage.entries.set(STORAGE_KEY,'['+'0,'.repeat(40000)+']');assert.equal(store.read(),null);assert.equal(profileStore({getItem(){throw Error('blocked')},setItem(){throw Error('quota')}}).write(p),false);assert.equal(parseProfile({...p,origin:'heal'}),null);assert.equal(parseProfile({...p,extra:true}),null);assert.equal(GIFTS.fire.name,'Brasa');
+ const storage=fakeStorage();const store=profileStore(storage);const p=createProfile();assert.equal(store.write(p,{unknown:true}),false);assert.equal(store.read(),null);assert.equal(store.write(p),true);assert.deepEqual(store.read(),{profile:p,checkpoint:null});storage.entries.delete(STORAGE_KEY+'.profiles.v1');storage.entries.set(STORAGE_KEY,'{"version":2,"profile":{}}');assert.equal(store.read(),null);storage.entries.set(STORAGE_KEY,'['+'0,'.repeat(40000)+']');assert.equal(store.read(),null);assert.equal(profileStore({getItem(){throw Error('blocked')},setItem(){throw Error('quota')}}).write(p),false);assert.equal(parseProfile({...p,origin:'heal'}),null);assert.equal(parseProfile({...p,extra:true}),null);assert.equal(GIFTS.fire.name,'Brasa');
 });
 test('HUD directional marker and focused health are strictly projected from native snapshot',()=>{
  const v=projectGameSnapshot({mode:'play',player:{hp:80},mission:{completed:1,nearby:{kind:'farol',label:'Use Brasa'}},focusedEnemy:{kind:'onça',hp:34,max:56}}, {marker:{x:97,y:45,glyph:'›',distance:12},hurt:.45});
@@ -34,4 +34,20 @@ test('two published seeds use isolated profile slots; canonical keeps original n
  assert.equal(storageKeyForSeed(),STORAGE_KEY);assert.equal(can.write(p,{seed:234890,lit:[0]}),true);assert.equal(alt.read(),null);
  assert.equal(alt.write(p,{seed:234891,lit:[]}),true);assert.deepEqual(can.read().checkpoint.lit,[0]);assert.deepEqual(alt.read().checkpoint.lit,[]);
  assert.equal(alt.write(p,{seed:234890}),false);assert.throws(()=>profileStore(storage,{seed:7}),RangeError);
+});
+
+test('named profiles migrate the prior single slot without overwriting a different pilgrim',()=>{
+ const storage=fakeStorage(),p=createProfile({name:'Dante'}),q=createProfile({name:'Beatriz',origin:'ice'});
+ const validator=v=>v?.seed===234890?v:null;
+ storage.setItem(STORAGE_KEY,JSON.stringify({version:1,profile:p,checkpoint:{seed:234890,lit:[0]}}));
+ const store=profileStore(storage,{validateCheckpoint:validator});
+ assert.equal(store.read().profile.name,'Dante');assert.equal(store.write(q,{seed:234890,lit:[]}),true);
+ assert.deepEqual(store.list().map(e=>e.profile.name),['Beatriz','Dante']);
+ assert.deepEqual(store.read('dante').checkpoint.lit,[0]);assert.equal(store.read().profile.name,'Beatriz');
+ assert.equal(store.write(createProfile({name:'DANTE'}),{seed:234890,lit:[0,1]}),true);
+ assert.equal(store.list().length,2);assert.equal(store.read('Beatriz').profile.origin,'ice');
+ const before=storage.getItem(STORAGE_KEY+'.profiles.v1');
+ storage.setItem(STORAGE_KEY+'.profiles.v1','{broken');
+ assert.equal(store.write(p,{seed:234890,lit:[]}),false);assert.equal(storage.getItem(STORAGE_KEY+'.profiles.v1'),'{broken');
+ storage.setItem(STORAGE_KEY+'.profiles.v1',before);assert.deepEqual(store.read('dante').checkpoint.lit,[0,1]);
 });

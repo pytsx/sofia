@@ -78,6 +78,10 @@ try{
   await page.getByRole('combobox',{name:'Dificuldade'}).selectOption('0.57');
   await page.getByRole('button',{name:'Avançar'}).click();
   await page.getByRole('button',{name:/^Brasa/}).click();
+  const intro=page.getByRole('dialog',{name:'Selva Escura'});
+  await intro.getByText('Não suba a colina. Há três feras entre você e o sol.',{exact:true}).waitFor();
+  assert.equal((await inspect()).farois,'0');
+  await intro.getByRole('button',{name:'Pular cena'}).click();
   await page.waitForFunction(()=>document.querySelector('#scene').dataset.mode==='play');
   const campaign=await inspect();assert.equal(campaign.world,'legacy-selva');
   assert.equal(campaign.farois,'0');
@@ -113,6 +117,7 @@ try{
   await page.getByRole('button',{name:'Iniciar campanha'}).click();
   await page.getByRole('button',{name:'Avançar'}).click();
   await page.getByRole('button',{name:/^Geada/}).click();
+  await page.getByRole('dialog',{name:'Selva Escura'}).getByText('Beatriz me pediu que viesse. Para sair da selva, teremos de descer.',{exact:true}).waitFor({timeout:20000});
   await page.waitForFunction(()=>document.querySelector('#scene').dataset.mode==='play');
   const isolated=await page.evaluate(()=>({canonical:JSON.parse(localStorage.getItem('sofia.divina-comedia.selva.profile.v1')),alternate:JSON.parse(localStorage.getItem('sofia.divina-comedia.selva.profile.v1.seed234891'))}));
   assert.deepEqual(isolated.canonical.checkpoint.lit,[0]);assert.equal(isolated.canonical.checkpoint.seed,234890);

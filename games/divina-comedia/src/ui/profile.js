@@ -19,24 +19,55 @@ export function parseProfile(value){
 }
 /** A checkpoint belongs to the engine contract; the host validates before storage/restore. */
 export function profileStore(storage,{validateCheckpoint=()=>null,seed=234890}={}){
-  const key=storageKeyForSeed(seed);
+  const key=storageKeyForSeed(seed),collectionKey=key+'.profiles.v1',id=name=>cleanName(name).toLocaleLowerCase('pt-BR');
+  const maxProfiles=32;
+  function parseRecord(value){
+    if(!value||Array.isArray(value)||Object.keys(value).sort().join(',')!=='checkpoint,profile,version'||value.version!==1)return null;
+    const profile=parseProfile(value.profile);if(!profile)return null;
+    const checkpoint=value.checkpoint===null?null:validateCheckpoint(value.checkpoint,profile);
+    if(value.checkpoint!==null&&!checkpoint)return null;
+    return {profile,checkpoint};
+  }
   function parse(raw){
     if(typeof raw!=='string'||raw.length>65_536)return null;
-    try{
-      const value=JSON.parse(raw);
-      if(!value||Array.isArray(value)||Object.keys(value).sort().join(',')!=='checkpoint,profile,version'||value.version!==1)return null;
-      const profile=parseProfile(value.profile); if(!profile)return null;
-      const checkpoint=value.checkpoint===null?null:validateCheckpoint(value.checkpoint,profile);
-      if(value.checkpoint!==null&&!checkpoint)return null;
-      return {profile,checkpoint};
-    }catch{return null;}
+    try{return parseRecord(JSON.parse(raw));}catch{return null;}
   }
-  return {
-    read(){try{return parse(storage?.getItem(key));}catch{return null;}},
-    write(profile,checkpoint=null){try{
-      const json=JSON.stringify({version:1,profile,checkpoint});
-      const validated=parse(json);if(!validated||!storage)return false;
-      storage.setItem(key,JSON.stringify({version:1,...validated}));return true;
-    }catch{return false;}}
-  };
+  function readLegacy(){try{return parse(storage?.getItem(key));}catch{return null;}}
+  function collection(){
+    try{
+      const raw=storage?.getItem(collectionKey);if(raw==null)return {state:'absent',entries:[]};
+      if(typeof raw!=='string'||raw.length>2_097_152)return {state:'invalid',entries:[]};
+      const value=JSON.parse(raw);
+      if(!value||value.version!==1||Object.keys(value).sort().join(',')!=='entries,version'||!Array.isArray(value.entries)||value.entries.length>maxProfiles)return {state:'invalid',entries:[]};
+      const entries=value.entries.map(parseRecord);
+      if(entries.some(e=>!e)||new Set(entries.map(e=>id(e.profile.name))).size!==entries.length)return {state:'invalid',entries:[]};
+      return {state:'valid',entries};
+    }catch{return {state:'invalid',entries:[]};}
+  }
+  function list(){
+    const current=collection();
+    if(current.state==='valid')return current.entries;
+    const old=readLegacy();return old?[old]:[];
+  }
+  function read(name){
+    const entries=list();return typeof name==='string'?entries.find(e=>id(e.profile.name)===id(name))??null:entries[0]??null;
+  }
+  function write(profile,checkpoint=null){
+    try{
+      if(!storage)return false;
+      const record=parse(JSON.stringify({version:1,profile,checkpoint}));if(!record)return false;
+      const current=collection();if(current.state==='invalid')return false; // preserve corrupt data for recovery
+      const old=current.state==='absent'?readLegacy():null,prior=old?[old]:current.entries;
+      const entries=[record,...prior.filter(e=>id(e.profile.name)!==id(record.profile.name))];
+      if(entries.length>maxProfiles)return false; // never evict a named profile silently
+      const serialized=JSON.stringify({version:1,entries:entries.map(e=>({version:1,...e}))});
+      if(serialized.length>2_097_152)return false;
+      // One atomic collection write owns all named slots. The previous
+      // single-record key is retained as compatibility mirror, not authority.
+      storage.setItem(collectionKey,serialized);
+      try{storage.setItem(key,JSON.stringify({version:1,...record}));}catch{}
+      return true;
+    }catch{return false;}
+  }
+  return {read,list,write};
 }

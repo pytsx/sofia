@@ -6,6 +6,7 @@ import {SELVA_AUDIO_CUES,selvaCueForEvent,selectSelvaVoice} from '../src/selva-a
 
 test('only exact original source audio bytes and bounded original atlas ranges',async()=>{
   const files={
+    beatriz:['d5579667c58957839f4fea0ce58abddc8d7ab514b98121ed2ac00aaa50402f30',60.048],
     eco:['cb0cce2ef0b5df3aa31d20af594b9fd245a742c4ff3ce06d06d9684f872fc332',46.027755],
     efeitos:['8e316eff3d1e296956226b43b8553ff2914ef133139220c6004d3d65ad34cc9d',24.048],
     tema:['db391f94173bb11dd4aaac88c4a412402d48467b874e3a98c6613c6e6b7d8fde',64.026122],
@@ -38,4 +39,6 @@ test('event routing follows actual game semantics and does not substitute an unr
     assert.equal(selectSelvaVoice('Beatriz',SELVA_AUDIO_CUES[id].line),null);
   }
   assert.equal(selectSelvaVoice('Virgílio','Uma fera fechou o caminho.'),null);
+  assert.equal(selectSelvaVoice('Beatriz',SELVA_AUDIO_CUES.b6.line),'b6');
+  assert.equal(selectSelvaVoice('Virgílio',SELVA_AUDIO_CUES.b6.line),null);
 });

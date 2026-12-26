@@ -3,6 +3,7 @@
 // Native Sofia supplies the observed player pose, terrain and collision query.
 import {REFERENCE_GIFTS,REFERENCE_SLOTS,REFERENCE_STARTERS,REFERENCE_REGIONS,REFERENCE_GUARDIANS,
   REFERENCE_RULES,REFERENCE_WAVES,referenceWavePressure} from './legacy-reference.js'
+import {emptySelvaStats,validateSelvaStats,cleanSelvaName,selvaMemory,selvaDialogue,SELVA_RECORDINGS,SELVA_TORCH_LINES,SELVA_STAR_TITLE,SELVA_QUIET_SECONDS} from './selva-narrative.js'
 const HZ=60,STEP=REFERENCE_RULES.fixedDt
 const C=REFERENCE_RULES.combat,M=REFERENCE_RULES.motion,W=REFERENCE_WAVES
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
@@ -28,13 +29,9 @@ const bossName=REFERENCE_REGIONS[0].boss, guardian=REFERENCE_GUARDIANS[bossName]
 const profiles={'onça':[56,3.8,11],'leão':[92,2.55,17],'loba':[64,4.1,12],[bossName]:guardian.stats}
 const phaseNames=guardian.phases.map(row=>row[0])
 const phaseLines=guardian.phases.map(row=>row[1])
-const torchLines=[
-  'Um farol ardeu antes que você chegasse. O Eco conhece o caminho.',
-  'Ele deixou pegadas na cinza. São do tamanho das suas.',
-  'Três fogos. Quatro sombras. Vamos ao rio.'
-]
+const torchLines=SELVA_TORCH_LINES
 const isOrigin=id=>starters.includes(id)
-const defaultSave=(seed=234890)=>({version:1,chapter:0,seed,origin:null,lit:[],bossDefeated:false,starTaken:false,completed:false,rank:0,memories:0,difficulty:1})
+const defaultSave=(seed=234890)=>({version:1,chapter:0,seed,origin:null,lit:[],bossDefeated:false,starTaken:false,completed:false,rank:0,memories:0,difficulty:1,stats:emptySelvaStats()})
 export function validateSelvaCheckpoint(raw,legacy){
   if(!raw||raw.version!==1||raw.chapter!==0||((raw.seed??234890)!==(legacy?.seed??234890))||!isOrigin(raw.origin)||!Array.isArray(legacy?.items)||legacy.items.length!==3||
     !Array.isArray(raw.lit)||!['bossDefeated','starTaken','completed'].every(k=>typeof raw[k]==='boolean')||
@@ -45,8 +42,10 @@ export function validateSelvaCheckpoint(raw,legacy){
     !Number.isInteger(raw.rank)||raw.rank<1||raw.rank>3)return null
   const earned=Number(raw.lit.length>0)+Number(raw.starTaken)
   if(raw.rank>1+earned||raw.memories!==earned-(raw.rank-1))return null
+  const stats=Object.hasOwn(raw,'stats')?validateSelvaStats(raw.stats):emptySelvaStats()
+  if(!stats)return null
   return {version:1,chapter:0,seed:legacy.seed??234890,origin:raw.origin,lit:[...raw.lit],bossDefeated:raw.bossDefeated,starTaken:raw.starTaken,
-    completed:raw.completed,rank:raw.rank,memories:raw.memories,difficulty:raw.difficulty}
+    completed:raw.completed,rank:raw.rank,memories:raw.memories,difficulty:raw.difficulty,stats}
 }
 function seeded(seed){
   let value=Number(seed)>>>0
@@ -70,7 +69,7 @@ export function reflectSelvaProjectile(projectile,contact,sourceEye,status){
     vx:dx*speed,vy:dy*speed,vz:dz*speed}
 }
 
-export function createSelvaGame({legacy,heightAt,canOccupy,canSee,canSpawn=canOccupy,initial}={}){
+export function createSelvaGame({legacy,heightAt,canOccupy,canSee,canSpawn=canOccupy,initial,playerName='Dante'}={}){
   if(!legacy||!Array.isArray(legacy.items)||legacy.items.length!==3||typeof heightAt!=='function'||typeof canOccupy!=='function'||typeof canSpawn!=='function')
     throw TypeError('Selva requires its three canonical landmarks and native surface/collision ports')
   const grounded=(p)=>({x:p.x,y:Number.isFinite(p.y)?p.y:heightAt(p.x,p.z),z:p.z})
@@ -88,11 +87,23 @@ export function createSelvaGame({legacy,heightAt,canOccupy,canSee,canSpawn=canOc
     return true
   })
   let progress=validateSelvaCheckpoint(initial,legacy)??defaultSave(legacy.seed??234890)
-  let mode,ticks,remainder,player,guide,enemies,projectiles,warnings,cooldowns,events,rng,serial,shotSerial,waveDelay,chargeSpent,secondarySlot,pending
+  const name=cleanSelvaName(playerName)
+  let mode,ticks,remainder,player,guide,enemies,projectiles,warnings,cooldowns,events,rng,serial,shotSerial,waveDelay,chargeSpent,secondarySlot,pending,quiet,activeDialogue
   const time=()=>ticks/HZ
   const emit=(type,data={})=>{if(events.length>=256)events.shift();events.push({type,...clone(data)})}
   const toast=message=>emit('toast',{message})
-  const dialogue=(message,speaker='Virgílio')=>emit('dialogue',{speaker,message})
+  const context=()=>({name,origin:progress.origin,starTaken:progress.starTaken,stats:progress.stats})
+  const stat=key=>{progress.stats[key]=Math.min(Number.MAX_SAFE_INTEGER,progress.stats[key]+1)}
+  // Match source quiet windows; authored farol/guardian/stellar beats force
+  // their lines, whereas reactive hints cannot spam or interrupt them.
+  const dialogue=(message,speaker='Virgílio',force=false)=>{
+    if(!force&&quiet>0)return false
+    quiet=force?SELVA_QUIET_SECONDS.forced:SELVA_QUIET_SECONDS.normal
+    emit('dialogue',{speaker,message})
+    return true
+  }
+  const sayRecording=id=>{const cue=SELVA_RECORDINGS[id];return dialogue(cue.line,cue.who)}
+  const sayMemory=(topic,force=false)=>dialogue(selvaMemory(context(),topic),'Virgílio',force)
   const save=()=>clone(progress)
   const persist=()=>emit('save',{progress:save()})
   const currentTorch=()=>torches.find(t=>!progress.lit.includes(t.id))
@@ -105,7 +116,7 @@ export function createSelvaGame({legacy,heightAt,canOccupy,canSee,canSpawn=canOc
   function resetVisit(){
     mode=progress.completed?'complete':progress.origin?'play':'choose'
     ticks=0;remainder=0;rng=seeded((legacy.seed??234890)^W.seedXor);serial=0;shotSerial=0;waveDelay=W.initialDelay
-    chargeSpent=false;secondarySlot=null;pending={}
+    chargeSpent=false;secondarySlot=null;pending={};quiet=0;activeDialogue=null
     cooldowns={};events=[];enemies=[];projectiles=[];warnings=[]
     const max=C.initialHP+(progress.starTaken?C.starHP:0)
     player={position:point(start),yaw:0,pitch:-.04,hp:max,max,mana:C.initialMana,energy:C.initialEnergy,activeSlot:'sword',
@@ -118,7 +129,7 @@ export function createSelvaGame({legacy,heightAt,canOccupy,canSee,canSpawn=canOc
   resetVisit()
   function chooseGift(id,{difficulty=1}={}){
     if(mode!=='choose'||!isOrigin(id)||![.57,1,1.55].includes(difficulty))return false
-    progress.origin=id;progress.rank=1;progress.difficulty=difficulty;mode='play';dialogue('Acenda o primeiro farol. Depois, use seu dom para alcançar a próxima chama.')
+    progress.origin=id;progress.rank=1;progress.difficulty=difficulty;mode='play'
     persist();return true
   }
   function selectSlot(id){
@@ -150,6 +161,17 @@ export function createSelvaGame({legacy,heightAt,canOccupy,canSee,canSpawn=canOc
     if(!value&&mode==='paused'){mode='play';return true}
     return false
   }
+  function answer(id){
+    if(mode!=='talk'||!activeDialogue?.answers.some(option=>option.id===id))return false
+    activeDialogue=selvaDialogue(context(),id)
+    emit('dialogue',{speaker:activeDialogue.who,message:activeDialogue.line})
+    return true
+  }
+  function endDialogue(){
+    if(mode!=='talk')return false
+    mode='play';activeDialogue=null;quiet=SELVA_QUIET_SECONDS.conversationEnd;pending={}
+    return true
+  }
   function restart(){resetVisit();emit('restart',{progress:save()})}
   function reset(){progress=defaultSave(legacy.seed??234890);resetVisit();persist()}
   function target(){return currentTorch()??boss()??(!progress.bossDefeated?grounded({x:bossSpawn[1],z:bossSpawn[2]}):exit)}
@@ -158,7 +180,7 @@ export function createSelvaGame({legacy,heightAt,canOccupy,canSee,canSpawn=canOc
     progress.lit.push(o.id)
     if(progress.lit.length===1)progress.memories++
     player.hp=Math.min(player.max,player.hp+20);player.mana=100
-    emit('farol',{id:o.id,position:point(o)});dialogue(torchLines[progress.lit.length-1]);persist()
+    emit('farol',{id:o.id,position:point(o)});dialogue(torchLines[progress.lit.length-1],'Virgílio',true);persist()
     waveDelay=Math.min(waveDelay,W.advanceDelay)
     if(!currentTorch())ensureBoss()
     return true
@@ -182,13 +204,14 @@ export function createSelvaGame({legacy,heightAt,canOccupy,canSee,canSpawn=canOc
     }
     if(action.kind==='star'){
       progress.starTaken=true;progress.memories++;player.max+=C.starHP;player.hp=player.max;player.mana=100
-      emit('star',{position:point(star)});toast('Estrela resgatada · Vida máxima +4 · +1 memória');persist();return true
+      emit('star',{position:point(star)});sayMemory('star',true);toast(SELVA_STAR_TITLE+'  ·  Vida máxima +4 · +1 memória [U]');persist();return true
     }
     if(action.kind==='exit'){
       if(!progress.bossDefeated){toast('Acenda os três faróis e supere a Fome da Loba.');return false}
       progress.completed=true;mode='complete';emit('complete');persist();return true
     }
-    dialogue('Uma loba, um leão e uma onça fecham a subida. Siga os faróis.');return true
+    mode='talk';player.charge=player.guard=0;player.shield=false;chargeSpent=true;pending={}
+    activeDialogue=selvaDialogue(context());emit('dialogue',{speaker:activeDialogue.who,message:activeDialogue.line});return true
   }
   function makeEnemy(kind,x,z,id){
     const [max,speed,damage]=profiles[kind],isBoss=kind===bossName
@@ -218,7 +241,7 @@ export function createSelvaGame({legacy,heightAt,canOccupy,canSee,canSpawn=canOc
     if(!q){const [,x,z]=bossSpawn;if(canSpawn(x,z,.85))q=grounded({x,z})}
     if(q&&finite(q)){
       const e=makeEnemy(bossName,q.x,q.z,bossId);e.nextPower=time()+.8
-      emit('phase',{id:e.id,phase:1,title:phaseNames[0]});dialogue(phaseLines[0])
+      emit('phase',{id:e.id,phase:1,title:phaseNames[0]});dialogue(phaseLines[0],'Virgílio',true)
     }
   }
   function waves(dt){
@@ -295,13 +318,13 @@ export function createSelvaGame({legacy,heightAt,canOccupy,canSee,canSpawn=canOc
         source.frozenUntil=time()+seconds;source.stun=seconds;source.action='frozen';source.wind=0;source.attackType=null;source.cast=null;source.run=null
       }
       if(status==='parry'){
-        player.energy=player.mana=100;emit('parry',{id:source?.id??null});toast('Aparo perfeito')
+        player.energy=player.mana=100;stat('parries');sayRecording('v12');emit('parry',{id:source?.id??null});toast('Aparo perfeito')
       }else player.energy=Math.max(0,player.energy-C.guard.ordinaryEnergyCost)
       emit('block',{id:source?.id??null,perfect:status==='parry'});return status
     }
     const before=player.hp;player.hp=Math.max(0,player.hp-amount*progress.difficulty);player.hurt=.4
     emit('damage',{id:'player',amount:before-player.hp,position:point(player.position)})
-    if(!player.hp){mode='dead';player.shield=false;player.charge=0;emit('death',{id:'player',kind:'Viajante'})}
+    if(!player.hp){mode='dead';player.shield=false;player.charge=0;stat('deaths');emit('death',{id:'player',kind:'Viajante'});persist()}
     return status
   }
   function damage(e,amount,kind){
@@ -319,18 +342,22 @@ export function createSelvaGame({legacy,heightAt,canOccupy,canSee,canSpawn=canOc
       if(floor>0&&e.hp===floor){
         e.phase++;e.speed*=1.13;e.stun=1;e.frozenUntil=e.boundUntil=0;e.wind=0;e.cast=e.run=null
         e.exposed=0;e.nextPower=time()+1;warnings=warnings.filter(w=>w.from!==e.id)
-        emit('phase',{id:e.id,phase:e.phase,title:phaseNames[e.phase-1]});dialogue(phaseLines[e.phase-1])
+        emit('phase',{id:e.id,phase:e.phase,title:phaseNames[e.phase-1]});dialogue(phaseLines[e.phase-1],'Virgílio',true)
       }
     }else e.hp=Math.max(0,e.hp-amount)
     emit('damage',{id:e.id,amount:before-e.hp,position:point(e),kind})
     if(!e.hp){
-      e.action='dead';e.fall=1.12;e.wind=0;e.cast=e.run=null;emit('death',{id:e.id,kind:e.kind})
+      e.action='dead';e.fall=1.12;e.wind=0;e.cast=e.run=null;
+      const ally=kind==='holy';stat(ally?'assists':'kills');emit('death',{id:e.id,kind:e.kind,attribution:ally?'guide':'player'})
       player.energy=100;player.hp=Math.min(player.max,player.hp+9)
       if(e.boss){
         progress.bossDefeated=true
         for(const other of enemies)if(other!==e&&other.hp>0)emit('despawn',{id:other.id})
         enemies=[];projectiles=[];warnings=[];waveDelay=Infinity
         toast('Passagem aberta · Descer ao Aqueronte');persist()
+      }else{
+        if(!ally&&progress.stats.kills%(alive().length?4:5)===0)sayMemory('count')
+        persist()
       }
     }
   }
@@ -348,7 +375,7 @@ export function createSelvaGame({legacy,heightAt,canOccupy,canSee,canSpawn=canOc
     if(player.wait>0||player.shield)return false
     player.combo=player.swing>-.48?(player.combo+1)%3:0
     player.swing=C.sword.wind;player.wait=player.combo===2?C.sword.finisherCooldown:C.sword.cooldown
-    emit('attack',{id:'player',action:'sword',combo:player.combo})
+    stat('blades');emit('attack',{id:'player',action:'sword',combo:player.combo})
     for(const e of alive())if(dist(player.position,e)<C.sword.range+e.r&&Math.abs(turn(player.yaw,angle(player.position,e)))<C.sword.cone&&see(player.position,e))damage(e,player.combo===2?C.sword.comboDamage:C.sword.damage,'sword')
     return true
   }
@@ -368,7 +395,7 @@ export function createSelvaGame({legacy,heightAt,canOccupy,canSee,canSpawn=canOc
     if(id==='fire'&&!ritual)aimedEnemy=chooseTarget(38,.135)
     player.mana=Math.max(0,player.mana-cost);cooldowns[id]=time()+cooldown;player.cast=heavy?.64:id==='fire'?.33:.46
     if(id==='fire')player.wait=cooldown
-    emit('cast',{id,heavy,position:point(player.position),targetId:ritual?o.id:(aimedEnemy??targets[0])?.id??null})
+    stat('spells');emit('cast',{id,heavy,position:point(player.position),targetId:ritual?o.id:(aimedEnemy??targets[0])?.id??null})
     if(ritual){finishTorch(o);return true}
     if(id==='fire')shoot(player,aimedEnemy,'fire',r.damage,heavy,rank(id))
     if(id==='ice'){
@@ -469,7 +496,7 @@ export function createSelvaGame({legacy,heightAt,canOccupy,canSee,canSpawn=canOc
       walk(guide,side,Math.min(6.5,1.9+dist(guide,p)*.58),dt)}
     else guide.action='idle'
     if(guide.heal<=0&&player.hp<player.max*.44&&dist(guide,p)<6){
-      guide.heal=20;player.hp=Math.min(player.max,player.hp+26);guide.action='cast';dialogue('Ainda não é hora de desistir.')
+      guide.heal=20;player.hp=Math.min(player.max,player.hp+26);guide.action='cast';sayRecording('v13')
     }else if(target&&guide.wait<=0&&time()>4){guide.wait=3.4;guide.yaw=angle(guide,target);guide.action='cast';shoot(guide,target,'holy',14)}
     for(const e of enemies){
       if(e.hp<=0){e.fall-=dt;continue}
@@ -512,6 +539,7 @@ export function createSelvaGame({legacy,heightAt,canOccupy,canSee,canSpawn=canOc
       const reach=e.boss?3.15:1.89
       if(clear&&d<reach&&e.wait<=0){
         e.wind=e.boss?.78:.52;e.yaw=angle(e,p);e.action='windup';e.attackType='melee'
+        if(turn(player.yaw,angle(p,e))<-1.02)sayRecording('v11')
         emit('attack',{id:e.id,action:'windup'});separate(e);continue
       }
       if(!clear||d>reach*.88){
@@ -537,7 +565,8 @@ export function createSelvaGame({legacy,heightAt,canOccupy,canSee,canSpawn=canOc
   }
   function tick(input){
     if(mode!=='play')return
-    ticks++
+    ticks++;quiet-=STEP
+    if((ticks-1)*STEP<SELVA_QUIET_SECONDS.arrival&&ticks*STEP>=SELVA_QUIET_SECONDS.arrival)sayMemory('arrival')
     if(finite(input.position))player.position=point(input.position)
     if(Number.isFinite(input.yaw))player.yaw=input.yaw
     if(Number.isFinite(input.pitch))player.pitch=clamp(input.pitch,-Math.PI/2,Math.PI/2)
@@ -602,7 +631,7 @@ export function createSelvaGame({legacy,heightAt,canOccupy,canSee,canSpawn=canOc
     const movement={allowSprint:active&&player.energy>1.5&&!player.shield&&!player.aim&&!player.walk,
       speedMultiplier:active?(player.shield?M.guardSpeed/M.walkSpeed:1)*(player.aim?M.aimMultiplier:player.walk?M.slowMultiplier:1):0,
       dashSpeed:active&&player.dash>0?M.dashSpeed:0,dashDirection:clone(player.dashDirection)}
-    return clone({mode,time:time(),origin:progress.origin,memories:progress.memories,
+    return clone({mode,time:time(),origin:progress.origin,memories:progress.memories,stats:progress.stats,dialogue:activeDialogue,
       player:{position:player.position,yaw:player.yaw,pitch:player.pitch,hp:player.hp,max:player.max,mana:player.mana,energy:player.energy,
         activeSlot:player.activeSlot,charge:player.charge,guard:player.guard,shield:player.shield,dash:Math.max(0,player.dash),
         dashCD:Math.max(0,player.dashCD),movement},
@@ -619,6 +648,6 @@ export function createSelvaGame({legacy,heightAt,canOccupy,canSee,canSpawn=canOc
       projectiles:projectiles.map(b=>({id:b.id,kind:b.kind,x:b.x,y:b.y,z:b.z,heavy:b.heavy})),
       warnings:warnings.map(w=>({...w})),star:star?{...star,taken:progress.starTaken}:null,exit:{...exit,unlocked:progress.bossDefeated}})
   }
-  return {chooseGift,selectSlot,cycleSlot,improveGift,pause,restart,reset,step,snapshot,save,
+  return {chooseGift,selectSlot,cycleSlot,improveGift,pause,answer,endDialogue,restart,reset,step,snapshot,save,
     drainEvents(){const result=events;events=[];return result}}
 }

@@ -101,14 +101,15 @@ function playSelection(map,ports,reference,{seed=reference.seed}={}){
     }
     const jump=s.warnings.some(w=>w.life<.4&&w.life>.29&&distance(w,p)<w.r);
     const old=p;
+    const externalVelocity=ports.currentVelocity(p,{time:s.time});
     const dash=player.movement.dashSpeed>0?player.movement.dashDirection:null;
     p=advanceCharacter(p,{forward,strafe,run:false,jump},-yaw,dt,{
       heightAt:ports.heightAt,canOccupy:ports.canOccupy,speedMultiplier:player.movement.speedMultiplier*ports.movementScale(p,{forward,strafe,yaw:-yaw,grounded:p.grounded!==false}),
-      overrideVelocity:dash?{x:dash.x*player.movement.dashSpeed,z:dash.z*player.movement.dashSpeed}:null
+      externalVelocity,overrideVelocity:dash?{x:dash.x*player.movement.dashSpeed,z:dash.z*player.movement.dashSpeed}:null
     });
     const displacement=distance(p,old);
     maxDisplacement=Math.max(maxDisplacement,displacement);
-    assert.ok(displacement<=Math.max(7.35,player.movement.dashSpeed)*dt+1e-7,'movement remains bounded by controller');
+    assert.ok(displacement<=(Math.max(7.35,player.movement.dashSpeed)+Math.hypot(externalVelocity.x,externalVelocity.z))*dt+1e-7,'movement remains bounded by controller');
     assert.ok(ports.canOccupy(p.x,p.z),'actual character never traverses a solid collider');
     assert.ok(p.y+1e-7>=ports.heightAt(p.x,p.z),'character remains on or above native support');
     if(Math.abs(p.x)<=2.05&&Math.abs(p.z-map.legacy.crossing)<.2)crossing=true;

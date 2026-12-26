@@ -1,26 +1,21 @@
 // Native cue routing; only recordings authored for the source game are reused.
 // Missing recordings remain subtitles, never unrelated recorded speech.
 import {createAudioMixer} from '@sofia/engine';
+import {SELVA_RECORDINGS,SELVA_SCENES} from './selva-narrative.js';
 const fx=(offset,duration,volume)=>Object.freeze({asset:'efeitos',bus:'effect',offset,duration,volume});
 const track=(asset,volume)=>Object.freeze({asset,bus:'music',offset:0,volume,loop:true});
-const voice=(offset,duration,line)=>Object.freeze({asset:'virgilio',bus:'voice',offset,duration,volume:1,line});
+const voice=({asset,offset,duration,line,who})=>Object.freeze({asset,bus:'voice',offset,duration,volume:1,line,who});
+const recordingCues=Object.fromEntries(Object.entries(SELVA_RECORDINGS).map(([id,c])=>[id,voice(c)]));
 export const SELVA_AUDIO_CUES=Object.freeze({
   main:track('tema',.67),combat:track('eco',.34),
   slash:fx(.61,.82,.56),clash:fx(1.96,.64,.5),dash:fx(3.91,.5,.4),
   hit:fx(4.46,.34,.52),cast:fx(4.81,.83,.52),ice:fx(5.67,1.43,.5),
   roar:fx(8,2.17,.36),hurt:fx(10.26,.56,.8),gate:fx(11.9,1.9,.54),
   step:fx(13.95,.36,.48),burst:fx(18.5,2.92,.56),bell:fx(22.01,1.93,.58),
-  v0:voice(.95,5.05,'Não suba a colina. Há três feras entre você e o sol.'),
-  v1:voice(6,6,'Beatriz me pediu que viesse. Para sair da selva, teremos de descer.'),
-  v11:voice(63,3,'Cuidado! À sua esquerda!'),
-  v12:voice(66,3,'Agora! Ele baixou a guarda.'),
-  v13:voice(69,4,'Chegue perto. Deixe que eu cuide desse ferimento.'),
-  v14:voice(73,4,'Fique atrás de mim. Eu seguro os outros.'),
-  v15:voice(77,4,'O caminho está livre. Vamos.'),
-  v16:voice(81,4,'Você ainda respira. É assim que sei quem é.')
+  ...recordingCues
 });
-const recordings=new Map(Object.entries(SELVA_AUDIO_CUES).filter(([,c])=>c.bus==='voice').map(([id,c])=>[c.line,id]));
-export const selectSelvaVoice=(speaker,line)=>speaker==='Virgílio'?recordings.get(line)??null:null;
+const recordings=new Map(Object.entries(SELVA_RECORDINGS).map(([id,c])=>[c.who+'\0'+c.line,id]));
+export const selectSelvaVoice=(speaker,line)=>recordings.get(speaker+'\0'+line)??null;
 export function selvaCueForEvent(event){
   switch(event?.type){
     case 'attack': return event.id==='player'?'slash':event.action==='charge'?'roar':null;
@@ -37,20 +32,28 @@ export function selvaCueForEvent(event){
 }
 export function createSelvaAudio({app,camera,base=globalThis.document?.baseURI,onSubtitle=()=>{}}){
   const prefix=import.meta.env?.BASE_URL??'./';
-  const assets=Object.fromEntries(['tema','eco','efeitos','virgilio'].map(id=>[id,new URL(prefix+'assets/audio/'+id+'.mp3',base).href]));
+  const assets=Object.fromEntries(['tema','eco','efeitos','virgilio','beatriz'].map(id=>[id,new URL(prefix+'assets/audio/'+id+'.mp3',base).href]));
   const mixer=createAudioMixer({app,camera,assets,cues:SELVA_AUDIO_CUES,maxEffects:8});
-  let stride=0,track=null,introPending=false,introFirst=false;
-  function start(){if(track===null){track='main';mixer.setMusic(track);}return mixer.start();}
-  function reset(){mixer.reset();stride=0;track=null;introPending=introFirst=false;}
+  let stride=0,track=null,introPending=false,introElapsed=0,paused=false;
+  function start(){paused=false;if(track===null){track='main';mixer.setMusic(track);}return mixer.start();}
+  function reset(){mixer.reset();stride=0;track=null;introPending=false;introElapsed=0;}
+  function pause(value=true){paused=!!value;mixer.pause(paused);}
+  function silence(){introPending=false;introElapsed=0;mixer.silence();}
+  function playRecording(id){
+    if(!Object.hasOwn(SELVA_RECORDINGS,id))return false;
+    silence();const cue=SELVA_RECORDINGS[id];mixer.say(id);
+    onSubtitle({who:cue.who,line:cue.line,duration:cue.duration});
+    return true;
+  }
+  // Standalone compatibility entry point: captions are timed by authored
+  // scene duration, not successful audio decoding (or whether sound is muted).
   function intro(){
-    introPending=true;introFirst=false;
-    mixer.say('v0');
-    onSubtitle({who:'Virgílio',line:SELVA_AUDIO_CUES.v0.line,duration:SELVA_AUDIO_CUES.v0.duration});
+    playRecording(SELVA_SCENES.intro[0].id);introPending=true;introElapsed=0;
   }
   function event(e,snapshot){
     if(e.type==='dialogue'){
       const id=selectSelvaVoice(e.speaker,e.message);
-      if(id){introPending=introFirst=false;mixer.say(id);}
+      silence();if(id)mixer.say(id);
       return;
     }
     // One native cue per semantic event, never a synthetic combat result.
@@ -69,16 +72,10 @@ export function createSelvaAudio({app,camera,base=globalThis.document?.baseURI,o
       if(stride>=2.35){stride%=2.35;mixer.effect('step',snapshot.player?.position);}
     }else stride=0;
     mixer.update(dt);
-    // Only advance explicitly requested recorded intro once v0 actually starts
-    // and ends. No audio implies no queued stale second voice.
-    if(introPending){
-      const status=mixer.diagnostics();
-      if(status.voice==='v0')introFirst=true;
-      if(introFirst&&status.voice===null&&!status.paused){
-        introPending=false;mixer.say('v1');
-        onSubtitle({who:'Virgílio',line:SELVA_AUDIO_CUES.v1.line,duration:SELVA_AUDIO_CUES.v1.duration});
-      }
+    if(introPending&&!paused){
+      introElapsed+=Math.min(dt,.1);
+      if(introElapsed>=SELVA_SCENES.intro[0].duration)playRecording(SELVA_SCENES.intro[1].id);
     }
   }
-  return {start,pause:mixer.pause,reset,intro,event,update,setVolumes:mixer.setVolumes,getVolumes:mixer.getVolumes,diagnostics:mixer.diagnostics,dispose:mixer.dispose};
+  return {start,pause,reset,intro,playRecording,silence,event,update,setVolumes:mixer.setVolumes,getVolumes:mixer.getVolumes,diagnostics:mixer.diagnostics,dispose:mixer.dispose};
 }

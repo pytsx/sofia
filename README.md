@@ -39,11 +39,13 @@ CDN em runtime nem CI. Para o bundle local: `npm run build`, depois
 | C ou Ctrl esquerdo | Esquiva |
 | Esc ou P | Pausar |
 | U | Dons |
+| Tab / M | Carta topográfica / atlas |
+| F2 | Configurações de áudio |
 | E, perto da ruína | Examinar o objetivo (somente protótipo `?world=layered`) |
 
 O mapa padrão agora é o mapa original Selva Escura da Travessia (seed 234890), convertido para cena nativa PlayCanvas. A campanha inclui as três escolhas iniciais, os faróis, ondas, recursos, guardião, chegada à saída, HUD e checkpoint local. Os testes de regra e travessia não constituem, por si sós, homologação visual do navegador. A viagem protótipo com ruína e descida física continua acessível em `?world=layered`.
 
-A variante técnica verificada da mesma Selva, seed 234891, pode ser aberta com ?seed=234891, usando um checkpoint local separado. Apenas as duas seeds publicadas são suportadas; não há geração arbitrária ou modo livre nesta versão.
+A variante técnica verificada da mesma Selva, seed 234891, pode ser aberta com `?seed=234891`, usando um checkpoint local separado. Ambas preservam perfis nomeados e a opção Continuar; iniciar outra campanha só substitui o checkpoint do mesmo nome após confirmação. Apenas as duas seeds publicadas são suportadas; não há geração arbitrária ou modo livre nesta versão.
 
 O modo normal tenta WebGPU via PlayCanvas e usa WebGL 2 como alternativa.
 Se houver problema com o driver, adicione `?backend=webgl2` ao endereço.
@@ -90,7 +92,7 @@ As feras mantêm a geometria original convertida e suas animações de
 repouso/caminhada/ataque no AnimComponent. Os braços de primeira pessoa usam o rig e as braçadeiras 3D originais do jogo, com os gestos originais gravados em clipes nativos e enquadramento separado para corrida. O corpo de terceira pessoa usa seus próprios clipes de ataque, bloqueio e magia; os eventos, efeitos e áudio permanecem ligados ao instante real das regras. Para comparação, o parâmetro ?arms=guard mantém a pose de guarda da revisão anterior.
 A ambientação usa céu cubemap derivado do panorama autoral, iluminação e
 chuva nativas, materiais PBR e água animada; os sons são os arquivos
-originais autorizados (tema, combate, efeitos e voz). F2 regula áudio.
+originais autorizados (tema, combate, efeitos e vozes de Virgílio e Beatriz). Abertura e saída apresentam falas originais com legendas independentes do áudio e opção Pular cena. E próximo de Virgílio abre as cinco perguntas originais baseadas nos contadores observados do peregrino. A corrente do rio original atua mesmo sem entrada do jogador, respeitando colisões. F2 regula áudio.
 O resultado gráfico e FPS ainda precisam da execução no computador
 do jogador; os testes headless verificam contratos, não qualidade visual.
 
@@ -119,8 +121,7 @@ Nesta entrega, a renderização interativa e a comparação visual/FPS na GPU
 do usuário ainda precisam de homologação. A floresta tem geometria agrupada
 em 25 zonas de culling; a contagem total da cena não é a contagem renderizada
 nem uma promessa de FPS. A movimentação é cinemática, com obstáculos do jogo;
-rigid bodies, colisões físicas gerais, áudio, combate e streaming de mundo
-serão adicionados apenas quando validados. Não há CI nem hospedagem externa.
+não há rigid bodies ou streaming geral de mundos. Colisões cinemáticas, áudio e combate estão implementados no recorte Selva, com limites documentados nas provas. Não há CI nem hospedagem externa.
 
 ## Proveniência
 
@@ -130,7 +131,7 @@ serão adicionados apenas quando validados. Não há CI nem hospedagem externa.
   GLBs derivados deterministicamente, licença, fonte e SHA-256.
 - [Mapas de materiais Poly Haven, CC0](games/divina-comedia/assets/forest/README.md),
   com manifesto de bytes e SHA-256.
-- Nenhum asset comercial, trecho de código da Travessia ou música de terceiros.
+- Ativos próprios e dados de referência da Travessia estão identificados nos manifestos de proveniência; não há renderer ou engine Travessia no runtime Sofia.
 
 Referências técnicas oficiais: [PlayCanvas standalone](https://developer.playcanvas.com/user-manual/engine/standalone/)
 e [PlayCanvas em Node.js](https://developer.playcanvas.com/user-manual/engine/running-in-node/).

@@ -234,7 +234,8 @@ export function attachCharacterCamera(runtime,canvas,character,{
       ...input,run:input.run&&policy.allowSprint!==false,jump:focused&&jumpQueued
     },yaw,dt,{heightAt,canOccupy,walkSpeed,runSpeed,
       speedMultiplier:Number.isFinite(policy.speedMultiplier)?policy.speedMultiplier:1,
-      overrideVelocity:dashDirection?{x:dashDirection.x*dashSpeed,z:dashDirection.z*dashSpeed}:null});
+      overrideVelocity:dashDirection?{x:dashDirection.x*dashSpeed,z:dashDirection.z*dashSpeed}:null,
+      externalVelocity:policy.externalVelocity});
     jumpQueued=false;
     character.root.setPosition(state.x,state.y,state.z);
     // First-person body follows the view, not the strafing/backwards direction.
