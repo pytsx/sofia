@@ -192,7 +192,7 @@ test('native combat viewmodel has meaningful projected hand motion without modif
 test('original 65-bone Pilgrim eye rig has authentic open-handed poses and original metalwork, native clip durations and exact sword socket',async()=>{
  const runtime=createHeadlessRuntime(),{app}=runtime;
  try{
-  const asset=await nativeContainer(app,'legacy-player-arms.glb','21aa00303529f62da3fc64b75ecac1caf61e1b82ac9fdcd366ef3af08c14362b');
+  const asset=await nativeContainer(app,'legacy-player-arms.glb','a91a58c4350369e397fba6ee0de68068074afa6ff4c58227952bceb223f431eb');
   const body=instantiateAnimatedCharacter(app,await nativeContainer(app,'humanoid.glb',bodyHash),{clips:clipMap,speedByState});
   const arms=instantiateAnimatedCharacter(app,asset,{forwardOffset:180,clips:{idle:'Idle',walk:'Walk',run:'Run'}});
   const propAsset=await nativeContainer(app,'legacy/pilgrim-sword.glb','d6112f520793b5e8e42cd2917e701bbabfc8b633d91ee70867ac91148164c0b0',{skinned:false});
@@ -233,7 +233,7 @@ test('original 65-bone Pilgrim eye rig has authentic open-handed poses and origi
 test('original eye rig keeps upper and forearm lengths through all authored native clip samples and angular extrema',async()=>{
  const runtime=createHeadlessRuntime(),{app}=runtime;
  try{
-  const asset=await nativeContainer(app,'legacy-player-arms.glb','21aa00303529f62da3fc64b75ecac1caf61e1b82ac9fdcd366ef3af08c14362b');
+  const asset=await nativeContainer(app,'legacy-player-arms.glb','a91a58c4350369e397fba6ee0de68068074afa6ff4c58227952bceb223f431eb');
   const arms=instantiateAnimatedCharacter(app,asset,{clips:{idle:'Idle',walk:'Walk',run:'Run'}});
   runtime.start();
   const point=(name,side)=>arms.visual.findByName(name+'_'+side).getPosition().clone();
@@ -258,6 +258,52 @@ test('original eye rig keeps upper and forearm lengths through all authored nati
     }
   }
   console.log('Native authored joint extrema (degrees)',limits);
+  arms.dispose();
+ }finally{runtime.dispose();}
+});
+
+test('stationary Pilgrim finger curves stay stable across native loop boundaries without freezing breathing',async()=>{
+ const runtime=createHeadlessRuntime(),{app}=runtime;
+ try{
+  const asset=await nativeContainer(app,'legacy-player-arms.glb','a91a58c4350369e397fba6ee0de68068074afa6ff4c58227952bceb223f431eb');
+  const arms=instantiateAnimatedCharacter(app,asset,{clips:{idle:'Idle',walk:'Walk',run:'Run'}});
+  const digits=[];
+  for(const side of ['l','r'])for(const finger of ['index','middle','ring','pinky','thumb'])for(const joint of ['01','02','03']){
+   const node=arms.visual.findByName(finger+'_'+joint+'_'+side);assert.ok(node);digits.push(node);
+  }
+  const spine=arms.visual.findByName('spine_02');
+  const angle=(a,b)=>{
+   // Relative unit-quaternion angular distance, insensitive to sign.
+   const dot=(a.x*b.x+a.y*b.y+a.z*b.z+a.w*b.w)/Math.hypot(a.x,a.y,a.z,a.w)/Math.hypot(b.x,b.y,b.z,b.w);
+   return Math.acos(Math.min(1,Math.abs(dot)))*360/Math.PI;
+  };
+  runtime.start();const results={};
+  for(const clip of ['Idle','SwordIdle']){
+   arms.setAction(clip,{loop:true,blend:0,restart:true});
+   for(let i=0;i<20;i++)app.update(1/60);
+   // Exact dominant rotations from the previous authentic open-hand release.
+   // A stable closed fist would pass velocity limits but regress the approved
+   // look. Test the open index, curved thumb and original right sword grip.
+   const expectPose=(joint,[x,y,z,w])=>assert.ok(angle(arms.visual.findByName(joint).getLocalRotation(),{x,y,z,w})<.1,clip+' previous '+joint+' pose');
+   expectPose('index_02_l',[0,.00005,-.00053,.9999999]);
+   expectPose('thumb_02_l',[.2193905,.0238001,-.0053,.9753324]);
+   if(clip==='Idle')expectPose('index_02_r',[0,-.00005,.00053,.9999999]);
+   else expectPose('index_02_r',[.5627427,.0002569,.0004663,.826632]);
+   let previous=digits.map(b=>b.getLocalRotation().clone()),previousSpine=spine.getLocalRotation().clone(),spineTravel=0,max=0,squares=0,count=0;
+   // Three complete loops at the real 60 Hz native evaluation rate.
+   for(let i=0;i<450;i++){
+    app.update(1/60);
+    const next=digits.map(b=>b.getLocalRotation().clone()),nextSpine=spine.getLocalRotation().clone();
+    for(let j=0;j<next.length;j++){const speed=angle(previous[j],next[j])*60;max=Math.max(max,speed);squares+=speed*speed;count++;}
+    spineTravel+=angle(previousSpine,nextSpine);previousSpine=nextSpine;previous=next;
+   }
+   results[clip]={max,rms:Math.sqrt(squares/count),spineTravel};
+  }
+  console.log('Native stationary finger velocity (°/s) over three cycles',results);
+  for(const [clip,m] of Object.entries(results)){
+   assert.ok(m.max<1&&m.rms<.2,clip+' visible finger twitch');
+   assert.ok(m.spineTravel>1,clip+' breathing/torso motion remains animated');
+  }
   arms.dispose();
  }finally{runtime.dispose();}
 });

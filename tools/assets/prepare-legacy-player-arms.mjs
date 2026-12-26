@@ -117,12 +117,32 @@ for(const [name,duration,armed,guard,charge,attack,cast] of [
  scene.updateMatrixWorld(true);const gesture=playerGestures(bones,sourceClips),upper=upperBody(bones);
  const mixer=new T.AnimationMixer(root);const key=name==='Walk'?'walk':name==='Run'?'run':'idle';
  const base=mixer.clipAction(sourceClips[key]);base.play();base.paused=true;
+ // The original source idle clip holds a fist. The old offline mixer cache
+ // intermittently left the exact original bind/rest finger pose, which is
+ // the predominantly visible open-handed stance Henrique was using. Keep
+ // that actual original rest pose steady for stationary digits only, never
+ // mix it unpredictably with the captured fist. The exact source gesture
+ // and weapon grip still compose afterwards (right sword hand remains
+ // closed around the original grip). The two middle thumb joints instead
+ // use their curved source idle samples: that was the dominant prior pose
+ // for those joints, and keeps the open hand's original thumb silhouette.
+ // No new finger poses are invented.
+ const idleDigits=['Idle','SwordIdle'].includes(name)?list
+   .map((bone,i)=>({bone,rotation:bind[i].q}))
+   .filter(({bone})=>/^(index|middle|ring|pinky|thumb)_0[123]_([lr])$/.test(bone.name)):[];
+ if(idleDigits.length&&idleDigits.length!==30)throw Error('Pinned stationary finger joints missing');
+ for(const digit of idleDigits)if(/^thumb_02_[lr]$/.test(digit.bone.name)){
+  const track=sourceClips.idle.tracks.find(t=>t.name===digit.bone.name+'.quaternion');
+  if(!track)throw Error('Pinned curved thumb sample missing');
+  digit.rotation=new T.Quaternion().fromArray(track.createInterpolant().evaluate(0)).normalize();
+ }
  const frames=Math.ceil(duration*30);const times=Array.from({length:frames+1},(_,i)=>i*duration/frames);
  const q=list.map(()=>[]),p=list.map(()=>[]);
  const gait={move:Number(key!=='idle'),run:Number(key==='run'),phase:0,bank:0};
  for(const t of times){
   for(let j=0;j<list.length;j++){list[j].position.copy(bind[j].p);list[j].quaternion.copy(bind[j].q);}
   gait.phase=t/duration;base.time=t%sourceClips[key].duration;mixer.update(0);
+  for(const {bone,rotation} of idleDigits)bone.quaternion.copy(rotation);
   // Original runtime samples idle, applies source upper-body look/sway,
   // then playerGestures, then sword grip. Camera pitch zero and neutral
   // gait are explicit offline presentation samples; not full old runtime.

@@ -37,7 +37,7 @@ Reproduce using the exact local Travessia checkout and its pinned Three
 ```
 node tools/assets/prepare-legacy-player-arms.mjs /path/to/Travessia /tmp/pilgrim-output
 ```
-GLB SHA-256: 21aa00303529f62da3fc64b75ecac1caf61e1b82ac9fdcd366ef3af08c14362b.
+GLB SHA-256: a91a58c4350369e397fba6ee0de68068074afa6ff4c58227952bceb223f431eb.
 See `legacy-player-arms-manifest.json` for exact counts and clip durations.
 Source materials converted Phong to PBR with original color/atlas choices;
 the actual metalwork geometry/skin were retained. Offline Blender pose
@@ -77,3 +77,32 @@ also exercised world camera yaw/pitch changes (±40° pitch) and overlay
 FOV 56/68. These pose/framing checks are bounded evidence, not a claim
 that every viewport, transition or a live browser walkthrough was
 visually homologated.
+
+### Stationary digit jitter fix
+
+The original source idle digit curves are nearly constant (some values
+differ only in the last decimal). The offline evaluator restored the
+entire rig to its bind pose each frame, then called AnimationMixer.update(0).
+Three's cached identical-value optimization could skip rewriting the
+digit, leaving the bind quaternion for one frame. This inadvertently
+inserted alternating bind/idle poses and an 86.85° loop seam. Native
+PlayCanvas correctly played those erroneous baked samples.
+
+Only stationary Idle/SwordIdle digits are held at the actual dominant
+prior source pose (open original bind/rest, except the two middle thumb
+joints use their dominant curved original idle quaternion). The exact
+source gesture and right-hand sword grip still compose afterwards. Direct
+constant source sampling would instead produce a closed fist and change
+the previously visible look; that candidate was rejected before publication.
+All 30/30 stationary digit joints in each clip match their exact previous
+dominant quaternion (2179/2280 Idle and 2237/2280 SwordIdle prior samples).
+The native test checks the previous open index/curved thumb and closed
+weapon grip in addition to stability. All other animation samples/times,
+mesh, skin, inverse-bind matrices, rigid armor and textures are unchanged.
+No live animator or gameplay code changed. Actual attack, cast, block and
+gait tracks remain byte exact. This is a narrow stationary-pose correction.
+Actual native 60Hz old→final: Idle peak 2605.43→0°/s, RMS 339.84→0°/s;
+SwordIdle peak 2605.43→0.000145°/s, RMS 222.58→0.000056°/s.
+Spine breathing travel exactly unchanged 24.24618°. Ten real Blender
+before/after poses sampled at the former jumps and loop endpoints confirm
+the open hand silhouette remains; no closed fist regression.
