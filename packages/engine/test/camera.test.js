@@ -93,3 +93,39 @@ test('gameplay shoulder camera uses the same heading/pitch ray rather than an un
   const zoom=shoulderCameraRig(eye,yaw,pitch,{speed:5,zoom:1});
   assert.ok(Math.hypot(zoom.desired.x-eye.x,zoom.desired.y-eye.y,zoom.desired.z-eye.z)<Math.hypot(rig.desired.x-eye.x,rig.desired.y-eye.y,rig.desired.z-eye.z));
 });
+
+
+test('physical view interpolation retains solved support height, unlike a bare map height',async()=>{
+ const {interpolatePhysicalPosition}=await import('../src/camera.js');
+ const a={x:0,y:.03,z:0,grounded:true},b={x:.1,y:.415,z:.06,grounded:true};
+ assert.deepEqual(interpolatePhysicalPosition(a,b,0),{x:0,y:.03,z:0});
+ const middle=interpolatePhysicalPosition(a,b,.5);
+ assert.ok(Math.abs(middle.y-.2225)<1e-12);
+ assert.equal(interpolatePhysicalPosition(a,b,1).y,.415);
+ assert.equal(interpolateGroundedPosition(a,b,1,()=>0).y,0);
+ assert.throws(()=>interpolatePhysicalPosition(a,b,NaN),TypeError);
+});
+
+test('actual Rapier camera follows solved step height and resets capsule before the next frame',async()=>{
+ const {createHeadlessRuntime,attachCharacterCamera}=await import('@sofia/engine');
+ const {createPhysicsWorld}=await import('@sofia/engine/physics');
+ const {Entity,KEY_W}=await import('@sofia/engine/playcanvas');
+ const keys=new Set(),keyboard={isPressed:key=>keys.has(key),update(){},detach(){},off(){}};
+ const rt=createHeadlessRuntime({keyboard});
+ const doc=new EventTarget();doc.activeElement=null;doc.pointerLockElement=null;
+ const canvas=new EventTarget();canvas.ownerDocument=doc;canvas.focus=()=>{doc.activeElement=canvas;};
+ const root=new Entity('actor'),visual=new Entity('rig');root.addChild(visual);rt.app.root.addChild(root);
+ const spawn={x:0,y:0,z:1.4},heightAt=()=>0;
+ const physics=await createPhysicsWorld({heightAt,extent:6,resolution:48,bounds:{minX:-5,maxX:5,minZ:-5,maxZ:5},solids:[{x:0,z:0,radius:.45,height:.3}],spawn});
+ const controller=attachCharacterCamera(rt,canvas,{root,visual,setMotion(){}},{spawn,heightAt,physics,lockInThird:true});
+ try{
+  canvas.focus();rt.start();keys.add(KEY_W);let peak=0,peakEye=0;
+  for(let i=0;i<58;i++){rt.app.update(1/60);peak=Math.max(peak,controller.state.y);peakEye=Math.max(peakEye,controller.camera.getPosition().y-1.64);}
+  assert.ok(controller.state.z<-.8,'actual capsule traversed the step');
+  assert.ok(peak>.26&&peakEye>.26,'camera cannot sink to bare heightfield while body is on the rock');
+  const before=controller.state,ticks=physics.diagnostics().ticks;controller.setView('third');
+  assert.deepEqual(controller.state,before);assert.equal(physics.diagnostics().ticks,ticks,'V is not a physical reset');
+  keys.clear();controller.resetPosition(spawn);rt.app.update(1/60);
+  assert.ok(Math.abs(controller.state.z-spawn.z)<.001);assert.ok(physics.diagnostics().ticks>ticks);
+ }finally{rt.dispose();physics.dispose();}
+});

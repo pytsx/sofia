@@ -22,7 +22,7 @@ export function advanceCharacter(state,{strafe,forward,run=false,jump=false},yaw
   walkSpeed=responsiveMovement.walkSpeed,runSpeed=responsiveMovement.runSpeed,
   acceleration=responsiveMovement.acceleration,braking=responsiveMovement.braking,
   reversal=responsiveMovement.reversal,turnSpeed=responsiveMovement.turnSpeed,
-  heightAt=()=>0,canOccupy=()=>true,speedMultiplier=1,overrideVelocity=null,externalVelocity=null,jumpSpeed=5.9,gravity=16
+  heightAt=()=>0,canOccupy=()=>true,speedMultiplier=1,overrideVelocity=null,externalVelocity=null,solveMovement=null,jumpSpeed=5.9,gravity=16
 }={}){
   if(!Number.isFinite(dt)||dt<0||dt>.1)throw new RangeError('Invalid fixed character step');
   if(![walkSpeed,runSpeed,acceleration,braking,reversal,turnSpeed].every(v=>Number.isFinite(v)&&v>0)||
@@ -50,6 +50,17 @@ export function advanceCharacter(state,{strafe,forward,run=false,jump=false},yaw
     if(![externalVelocity.x,externalVelocity.z].every(Number.isFinite)||Math.hypot(externalVelocity.x,externalVelocity.z)>2)
       throw new RangeError('Invalid external velocity');
     moveX+=externalVelocity.x;moveZ+=externalVelocity.z;
+  }
+  if(solveMovement!==null){
+    if(typeof solveMovement!=='function')throw TypeError('Invalid physical movement solver');
+    const next=solveMovement({state,velocity:{x:moveX,z:moveZ},jump,dt,jumpSpeed,gravity});
+    if(!next||![next.x,next.y,next.z,next.vy].every(Number.isFinite)||typeof next.grounded!=='boolean')
+      throw Error('Physical solver returned an invalid state');
+    const actualSpeed=dt>0?Math.hypot(next.x-state.x,next.z-state.z)/dt:0;
+    const wantedYaw=Math.hypot(intent.x,intent.z)>.001?Math.atan2(-intent.x,-intent.z)*180/Math.PI:state.heading;
+    const heading=wrapAngle(state.heading+approach(0,wrapAngle(wantedYaw-state.heading),turnSpeed*dt));
+    return {x:next.x,y:next.y,z:next.z,vx,vz,vy:next.vy,grounded:next.grounded,heading,actualSpeed,
+      motion:actualSpeed<.12?'idle':(run||overrideVelocity)&&actualSpeed>walkSpeed+.2?'run':'walk'};
   }
   const steps=Math.max(1,Math.ceil(Math.hypot(moveX,moveZ)*dt/.06));
   const substep=dt/steps;

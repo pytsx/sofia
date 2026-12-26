@@ -40,7 +40,10 @@ export function attachFirstPersonViewmodel(runtime,worldCamera,character,{
   character.root.setLocalPosition(offset.x,offset.y,offset.z);
   const setVisible=next=>{
     if(disposed||Boolean(next)===visible)return;
-    visible=Boolean(next);overlay.enabled=visible;lastYaw=null;
+    visible=Boolean(next);
+    // Only the camera owns this exclusive render layer. Keep its entity and
+    // rig alive: changing view must not stop or restart native animation.
+    overlay.camera.enabled=visible;lastYaw=null;
   };
   const update=({view,actualSpeed,yaw,dt,poseOffset})=>{
     setVisible(view==='first');

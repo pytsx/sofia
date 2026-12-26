@@ -108,15 +108,28 @@ export function interpolateGroundedPosition(previous,current,alpha,heightAt,canO
   return {x,y,z};
 }
 
+/** Physical solver endpoints already own contact/support height. Rendering
+ * must preserve those actual feet positions instead of dropping the actor
+ * back onto the terrain heightfield while stepping onto an obstacle. */
+export function interpolatePhysicalPosition(previous,current,alpha){
+  if(!Number.isFinite(alpha)||![previous?.x,previous?.y,previous?.z,current?.x,current?.y,current?.z].every(Number.isFinite))throw TypeError('Invalid physical interpolation');
+  const t=clamp(alpha,0,1);
+  if(t===0)return {x:previous.x,y:previous.y,z:previous.z};
+  if(t===1)return {x:current.x,y:current.y,z:current.z};
+  return {x:previous.x+(current.x-previous.x)*t,y:previous.y+(current.y-previous.y)*t,z:previous.z+(current.z-previous.z)*t};
+}
+
 /** Reusable first/third-person camera pair. The first-person default uses
  * native Pointer Lock where available, with drag and keyboard look fallback.
  * A view switch changes only camera presentation, not the kinematic actor. */
 export function attachCharacterCamera(runtime,canvas,character,{
   spawn,heightAt=()=>0,canOccupy=()=>true,eyeHeight=1.64,focusHeight=1.35,distance=4.8,
   walkSpeed=responsiveMovement.walkSpeed,runSpeed=responsiveMovement.runSpeed,initialView='first',
-  lockInThird=false,scrollZoom=true,allowJump=false,movementPolicy=()=>({})
+  lockInThird=false,scrollZoom=true,allowJump=false,movementPolicy=()=>({}),physics=null
 }){
   if(!['first','third'].includes(initialView))throw new TypeError('Invalid view mode');
+  if(physics!==null&&(typeof physics?.solveMovement!=='function'||typeof physics?.reset!=='function'))throw TypeError('Invalid physical controller');
+  const cameraClamp=(start,end)=>physics?.clampCameraSegment?physics.clampCameraSegment(start,end,{radius:.15}):clampCameraSegment(start,end,canOccupy,heightAt);
   const app=runtime.app,keyboard=app.keyboard,doc=canvas.ownerDocument;
   if(!keyboard)throw Error('Character camera requires a browser runtime');
   let view=initialView,yaw=0,eyePitch=-.04,orbitPitch=.32,zoom=distance;
@@ -235,7 +248,7 @@ export function attachCharacterCamera(runtime,canvas,character,{
     },yaw,dt,{heightAt,canOccupy,walkSpeed,runSpeed,
       speedMultiplier:Number.isFinite(policy.speedMultiplier)?policy.speedMultiplier:1,
       overrideVelocity:dashDirection?{x:dashDirection.x*dashSpeed,z:dashDirection.z*dashSpeed}:null,
-      externalVelocity:policy.externalVelocity});
+      externalVelocity:policy.externalVelocity,solveMovement:physics?.solveMovement??null});
     jumpQueued=false;
     character.root.setPosition(state.x,state.y,state.z);
     // First-person body follows the view, not the strafing/backwards direction.
@@ -248,7 +261,7 @@ export function attachCharacterCamera(runtime,canvas,character,{
     // Interpolate only between two consecutive validated fixed positions,
     // sampling actual terrain height. Smooth on high refresh-rate displays;
     // simulation remains fixed-tick and no movement is extrapolated.
-    const {x,y,z}=interpolateGroundedPosition(previousState,state,alpha,heightAt,canOccupy);
+    const {x,y,z}=physics?interpolatePhysicalPosition(previousState,state,alpha):interpolateGroundedPosition(previousState,state,alpha,heightAt,canOccupy);
     character.root.setPosition(x,y,z);
     if(lockInThird){
       aimZoom+=(Number(input.aim)-aimZoom)*(1-Math.exp(-15*Math.max(0,dt)));
@@ -268,11 +281,11 @@ export function attachCharacterCamera(runtime,canvas,character,{
     if(lockInThird){
       target.set(x,y+eyeHeight,z);
       const rig=shoulderCameraRig(target,yaw,eyePitch,{zoom:aimZoom,speed:state.actualSpeed});
-      const safe=clampCameraSegment(target,rig.desired,canOccupy,heightAt);
+      const safe=cameraClamp(target,rig.desired);
       desired.set(safe.x,safe.y,safe.z);
       if(first){position.copy(desired);first=false;}
       else position.lerp(position,desired,1-Math.exp(-14*Math.max(0,dt)));
-      const safeSmooth=clampCameraSegment(target,position,canOccupy,heightAt);
+      const safeSmooth=cameraClamp(target,position);
       position.set(safeSmooth.x,safeSmooth.y,safeSmooth.z);
       body.setHidden(position.distance(target)<.8);
       camera.setPosition(position);camera.lookAt(rig.aim.x,rig.aim.y,rig.aim.z);return;
@@ -281,13 +294,13 @@ export function attachCharacterCamera(runtime,canvas,character,{
     const horizontal=Math.cos(orbitPitch)*zoom;
     desired.set(target.x+Math.sin(yaw)*horizontal,target.y+Math.sin(orbitPitch)*zoom,target.z+Math.cos(yaw)*horizontal);
     desired.y=Math.max(desired.y,heightAt(desired.x,desired.z)+.45);
-    const safe=clampCameraSegment(target,desired,canOccupy,heightAt);
+    const safe=cameraClamp(target,desired);
     desired.set(safe.x,safe.y,safe.z);
     if(first){position.copy(desired);first=false;}
     else position.lerp(position,desired,1-Math.exp(-14*Math.max(0,dt)));
     // Recheck the smoothed point: interpolation must not put the camera
     // behind a newly encountered tree/wall.
-    const safeSmooth=clampCameraSegment(target,position,canOccupy,heightAt);
+    const safeSmooth=cameraClamp(target,position);
     position.set(safeSmooth.x,safeSmooth.y,safeSmooth.z);
     // If an obstacle makes orbit too close, keep body shadow-only rather
     // than clip through the character. Restore as soon as distance permits.
@@ -315,6 +328,7 @@ export function attachCharacterCamera(runtime,canvas,character,{
     if(![next.x,next.z,heading].every(Number.isFinite))throw new TypeError('Invalid checkpoint position');
     const y=heightAt(next.x,next.z);
     if(!Number.isFinite(y)||!canOccupy(next.x,next.z))throw Error('Checkpoint is not occupiable');
+    physics?.reset({x:next.x,y,z:next.z});
     state={x:next.x,y,z:next.z,vx:0,vz:0,vy:0,grounded:true,heading:heading*180/Math.PI,actualSpeed:0,motion:'idle'};
     previousState=state;yaw=wrapRadians(heading);eyePitch=-.04;jumpQueued=false;dashDirection=null;first=true;
     character.root.setPosition(state.x,state.y,state.z);character.setMotion('idle',0);updateCamera(0);

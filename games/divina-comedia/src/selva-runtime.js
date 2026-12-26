@@ -16,8 +16,18 @@ import {createSceneSequence} from './scene-sequence.js';
 
 /** Native host composition. Simulation owns rules, player controller owns
  * actual movement and terrain contact, UI consumes only observed state. */
-export async function startSelvaRuntime({runtime,canvas,forest,character,characterFile,status,diagnostics,lowQuality=false,legacyArms=true}){
+export async function startSelvaRuntime({runtime,canvas,forest,character,characterFile,status,diagnostics,lowQuality=false,legacyArms=true,physicsMode='kinematic',physicsDemo=false}){
   const app=runtime.app,ports=createLegacyWorldPorts(forest),legacy=forest.legacy;
+  let physics=null,demo=null;
+  if(physicsMode==='rapier'){
+    status.textContent='Preparando física Rapier…';
+    try{
+      const {createPhysicsWorld}=await import('@sofia/engine/physics');
+      physics=await createPhysicsWorld({heightAt:forest.heightAt,bounds:forest.bounds,solids:forest.colliders,spawn:forest.spawn});
+      runtime.defer(physics.dispose);
+      if(physicsDemo){const {createPhysicsDemo}=await import('./physics-demo.js');demo=createPhysicsDemo(app,physics,forest);runtime.defer(demo.dispose);}
+    }catch(error){throw new RangeError('Física Rapier não conseguiu iniciar. Retire physics=rapier do endereço para usar a versão cinemática.',{cause:error});}
+  }
   const newGame=(initial,playerName)=>createSelvaGame({legacy,...ports,initial,playerName});
   let game=newGame(),snapshot=game.snapshot(),ui,input,frameCount=0,atmosphere=null;
   let subtitle=null,subtitleUntil=0,notice='',noticeUntil=0,hurtAt=-Infinity,hitAt=-Infinity;
@@ -37,7 +47,7 @@ export async function startSelvaRuntime({runtime,canvas,forest,character,charact
   const worldSword=visuals.attachSword(character),viewSword=visuals.attachSword(arms,{legacyGrip:legacyArms});
   // Attach before camera hides world meshes and assigns the viewmodel layer.
   const controller=attachCharacterCamera(runtime,canvas,character,{
-    spawn:forest.spawn,heightAt:ports.heightAt,canOccupy:ports.canOccupy,eyeHeight:1.67,
+    spawn:forest.spawn,heightAt:ports.heightAt,canOccupy:ports.canOccupy,eyeHeight:1.67,physics,
     allowJump:true,lockInThird:true,scrollZoom:false,movementPolicy:actual=>({...snapshot.player.movement,
       speedMultiplier:snapshot.player.movement.speedMultiplier*ports.movementScale(controller.state,{
         ...actual,yaw:controller.heading,grounded:controller.state.grounded
@@ -122,7 +132,7 @@ export async function startSelvaRuntime({runtime,canvas,forest,character,charact
   };
   const resetNative=()=>{
     scene.cancel();ui?.endScene();subtitle=null;notice='';hurtAt=hitAt=-Infinity;visuals.reset();combat.reset();audio?.reset();vfx.reset();refresh();
-    controller.resetPosition(snapshot.player.position,-snapshot.player.yaw);
+    controller.resetPosition(snapshot.player.position,-snapshot.player.yaw);demo?.reset();
   };
   const onPause=value=>{
     game.pause(value);refresh();setEnabled(!value&&snapshot.mode==='play');
@@ -205,8 +215,9 @@ export async function startSelvaRuntime({runtime,canvas,forest,character,charact
         const f=(v,d=0)=>v==null?'—':v.toFixed(d);
         statsLabel.textContent=runtime.backend.toUpperCase()+'  '+f(m.fps)+' FPS / '+f(m.frameMs,1)+' ms\n'+
           'p95 '+f(m.p95FrameMs,1)+' ms ('+m.samples+' frames)  |  CPU update '+f(m.cpuUpdateMs,1)+' ms\n'+
-          f(m.drawCalls)+' draw calls  |  '+f(m.primitives)+' primitivas';
+          f(m.drawCalls)+' draw calls  |  '+f(m.primitives)+' primitivas'+(physics?'\n'+physics.diagnostics().backend+' · x '+state.x.toFixed(2)+' · z '+state.z.toFixed(2)+' · y '+state.y.toFixed(2)+(state.grounded?' · solo':' · ar'):'');
       }
+      if(physics){const d=physics.diagnostics();canvas.dataset.physicsTicks=String(d.ticks);canvas.dataset.physicsColliders=String(d.colliders);if(demo){const p=demo.position();canvas.dataset.demoX=String(p.x);canvas.dataset.demoY=String(p.y);canvas.dataset.demoZ=String(p.z);}}
       Object.assign(canvas.dataset,{x:state.x.toFixed(3),y:state.y.toFixed(3),z:state.z.toFixed(3),motion:character.animationState,
         animationTime:String(character.animationTime),orbit:controller.heading.toFixed(3),pitch:controller.pitch.toFixed(3),
         locked:String(controller.locked),bodyHidden:String(controller.bodyHidden),cameraY:controller.camera.getPosition().y.toFixed(3),
@@ -217,6 +228,6 @@ export async function startSelvaRuntime({runtime,canvas,forest,character,charact
   });
   runtime.defer(update);
   setEnabled(false);refresh();ui.showTitle();
-  canvas.dataset.world='legacy-selva';canvas.dataset.ready='true';
-  status.textContent='SOFIA 0.1 · '+runtime.backend.toUpperCase();
+  canvas.dataset.world='legacy-selva';canvas.dataset.physics=physics?'rapier':'kinematic';canvas.dataset.ready='true';
+  status.textContent='SOFIA 0.1 · '+runtime.backend.toUpperCase()+(physics?' · RAPIER PILOTO':'')+(demo?' · ESFERA DE TESTE':'');
 }

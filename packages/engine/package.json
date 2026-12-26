@@ -6,7 +6,11 @@
   "exports": {
     ".": "./src/index.js",
     "./playcanvas": "./src/playcanvas.js",
-    "./vfx": "./src/vfx.js"
+    "./vfx": "./src/vfx.js",
+    "./physics": "./src/physics.js"
   },
-  "dependencies": { "playcanvas": "2.25.0" }
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "0.19.3",
+    "playcanvas": "2.25.0"
+  }
 }

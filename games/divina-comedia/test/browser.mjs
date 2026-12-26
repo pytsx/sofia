@@ -125,6 +125,19 @@ try{
   await page.keyboard.press('Tab');
   await page.getByRole('dialog',{name:'Mapa'}).getByText(/Seed 234891/).waitFor();
   await page.getByRole('button',{name:'Voltar à jornada'}).click();
+  // Same persisted canonical campaign, optional real physical world. The
+  // diagnostic is not an objective or a static prop: the capsule pushes it.
+  await page.goto(origin+'/?backend=webgl2&diagnostics=1&physics=rapier&physics-demo=1');
+  await canvas.locator('xpath=self::*[@data-ready="true"]').waitFor({timeout:60000});
+  await page.getByRole('button',{name:/Continuar · Selva Escura/}).click();
+  await page.waitForFunction(()=>{const d=document.querySelector('#scene').dataset;return d.physics==='rapier'&&d.mode==='play'&&Number(d.physicsTicks)>=60;});
+  const beforePhysics=await inspect();
+  await page.keyboard.down('w');
+  await page.waitForFunction(z=>Number(document.querySelector('#scene').dataset.demoZ)<z-.75,Number(beforePhysics.demoZ),{timeout:15000});
+  await page.keyboard.up('w');
+  assert.ok(Number((await inspect()).physicsTicks)>Number(beforePhysics.physicsTicks));
+  await page.keyboard.press('v');await page.waitForFunction(()=>document.querySelector('#scene').dataset.view==='third');
+  await page.keyboard.press('v');await page.waitForFunction(()=>document.querySelector('#scene').dataset.view==='first');
   assert.deepEqual(errors,[]);assert.deepEqual(remote,[]);
   if(process.env.SOFIA_SCREENSHOT)await page.screenshot({path:process.env.SOFIA_SCREENSHOT});
   console.log('Sofia · actual built WebGL2 scene, native controls, canonical campaign choice/first farol/checkpoint reload, local assets OK');

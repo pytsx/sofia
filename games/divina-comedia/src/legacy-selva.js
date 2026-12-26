@@ -88,7 +88,7 @@ function getModel(seed){
    bounds:Object.freeze({minX:-snapshot.limit,maxX:snapshot.limit,minZ:-snapshot.limit,maxZ:snapshot.limit}),
    floraCounts:Object.freeze({...snapshot.floraCounts}),region:Object.freeze({...snapshot.region})
  });
- const colliders=snapshot.obstacles.map(({x,z,r,kind,stepHeight})=>Object.freeze({x,z,radius:r,kind,...(stepHeight===undefined?{}:{stepHeight})}));
+ const colliders=snapshot.obstacles.map(({x,z,r,h,kind,stepHeight})=>Object.freeze({x,z,radius:r,kind,height:stepHeight||h||1.2,...(stepHeight===undefined?{}:{stepHeight})}));
  const model={snapshot,heights,N,E,S,step,crossing,deck,colliders:Object.freeze(colliders),
   legacySelvaInfo,legacySelvaBed,legacySelvaHeight,legacySelvaRiver,legacySelvaPath,legacySelvaRadius,legacySelvaBank,legacySelvaDepth};
  models.set(seed,model);return model;

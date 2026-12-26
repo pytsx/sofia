@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHeadlessRuntime,advanceCharacter} from '@sofia/engine';
+import {createPhysicsWorld} from '@sofia/engine/physics';
 import {buildLegacySelva,prepareLegacySelvaSeed} from '../src/legacy-selva.js';
 import {createLegacyWorldPorts} from '../src/legacy-world-ports.js';
 import {createSelvaGame} from '../src/selva-game.js';
@@ -16,12 +17,13 @@ const angle=(p,q)=>Math.atan2(q.x-p.x,p.z-q.z);
 // No fixed HP, unlocked progress, flat terrain, spawn suppression, direct
 // damage, coordinate writes or synthetic victory. Each movement is computed
 // by the same native controller that the browser uses.
-function playSelection(map,ports,reference,{seed=reference.seed}={}){
+function playSelection(map,ports,reference,{seed=reference.seed,physics=null}={}){
   assert.equal(map.legacy.seed,seed);
   const game=createSelvaGame({legacy:map.legacy,...ports});
   assert.equal(game.chooseGift(reference.origin,{difficulty:reference.difficulty}),true);
   assert.deepEqual(game.snapshot().slots.filter(s=>s.available).map(s=>s.id),['sword',reference.origin]);
   let p={...map.spawn,vx:0,vz:0,heading:0},stuck=0,previousDistance=999,previousTarget;
+  if(physics)physics.reset(p);
   const phases=[],lit=[],rituals=[],stages=[],deaths=[];
   let crossing=false,maxDisplacement=0,dashes=0;
   for(let i=0;i<maxTicks;i++){
@@ -45,12 +47,12 @@ function playSelection(map,ports,reference,{seed=reference.seed}={}){
       assert.equal(deaths.length,reference.outcome.profile.deaths);
       assert.ok(s.player.hp>0&&s.player.hp<=s.player.max);
       assert.ok(distance(p,map.legacy.exit)<3.15);
-      if(seed===reference.seed)assert.ok(crossing,'native trajectory traversed the original river bridge');
+      if(seed===reference.seed&&!physics)assert.ok(crossing,'native trajectory traversed the original river bridge');
       // The alternate layout can be crossed by wading as in the original.
       // Its bridge round-trip is asserted independently, not forced on combat policy.
       assert.ok(dashes>0,'Native route exercises actual directional dodge cooldown and movement');
       console.log('Selva native semantic replay:',{
-        seed,origin:reference.origin,ticks:i,legacyTicks:seed===reference.seed?(reference.ticks??reference.outcome.ticks):null,
+        backend:physics?"Rapier":"kinematic",seed,origin:reference.origin,ticks:i,legacyTicks:seed===reference.seed?(reference.ticks??reference.outcome.ticks):null,
         hp:Number(s.player.hp.toFixed(2)),dashes,maxDisplacement:Number(maxDisplacement.toFixed(4)),lit,phases,
         memories:saved.memories,completed:saved.completed
       });
@@ -105,13 +107,20 @@ function playSelection(map,ports,reference,{seed=reference.seed}={}){
     const dash=player.movement.dashSpeed>0?player.movement.dashDirection:null;
     p=advanceCharacter(p,{forward,strafe,run:false,jump},-yaw,dt,{
       heightAt:ports.heightAt,canOccupy:ports.canOccupy,speedMultiplier:player.movement.speedMultiplier*ports.movementScale(p,{forward,strafe,yaw:-yaw,grounded:p.grounded!==false}),
-      externalVelocity,overrideVelocity:dash?{x:dash.x*player.movement.dashSpeed,z:dash.z*player.movement.dashSpeed}:null
+      solveMovement:physics?.solveMovement??null,externalVelocity,overrideVelocity:dash?{x:dash.x*player.movement.dashSpeed,z:dash.z*player.movement.dashSpeed}:null
     });
     const displacement=distance(p,old);
     maxDisplacement=Math.max(maxDisplacement,displacement);
-    assert.ok(displacement<=(Math.max(7.35,player.movement.dashSpeed)+Math.hypot(externalVelocity.x,externalVelocity.z))*dt+1e-7,'movement remains bounded by controller');
-    assert.ok(ports.canOccupy(p.x,p.z),'actual character never traverses a solid collider');
-    assert.ok(p.y+1e-7>=ports.heightAt(p.x,p.z),'character remains on or above native support');
+    assert.ok(displacement<=(Math.max(7.35,player.movement.dashSpeed)+Math.hypot(externalVelocity.x,externalVelocity.z))*dt+(physics?.solveMovement? .001:1e-7),'movement remains bounded by controller');
+    if(!physics){
+      assert.ok(ports.canOccupy(p.x,p.z),'actual character never traverses a solid collider');
+      assert.ok(p.y+1e-7>=ports.heightAt(p.x,p.z),'character remains on or above native support');
+    }else{
+      assert.ok(p.x>=map.bounds.minX+.34&&p.x<=map.bounds.maxX-.34&&p.z>=map.bounds.minZ+.34&&p.z<=map.bounds.maxZ-.34,'physical capsule stays in bounds');
+      // The actual capsule rests on the sampled 288-resolution physical
+      // heightfield, not the center point of the 192-sample render surface.
+      assert.ok(p.y+.32>=ports.heightAt(p.x,p.z),'physical feet do not fall through the authored world');
+    }
     if(Math.abs(p.x)<=2.05&&Math.abs(p.z-map.legacy.crossing)<.2)crossing=true;
     game.step(dt,{position:p,yaw,pitch,actualSpeed:p.actualSpeed,velocityX:p.vx,velocityZ:p.vz,primaryPressed,interactPressed,secondaryHeld,dashPressed});
     const events=game.drainEvents();
@@ -154,4 +163,14 @@ test('Alternate baked Selva seed completes real map and combat with all three or
     const ports=createLegacyWorldPorts(map);
     for(const reference of fixture.campaign)playSelection(map,ports,reference,{seed:234891});
   }finally{map.destroy();rt.dispose();}
+});
+
+test('Experimental physical solver completes both Selva maps and all three origins',async()=>{
+ for(const seed of [234890,234891]){
+  await prepareLegacySelvaSeed(seed);
+  const rt=createHeadlessRuntime(),map=buildLegacySelva(rt.app,{seed});
+  const physics=await createPhysicsWorld({heightAt:map.heightAt,bounds:map.bounds,solids:map.colliders,spawn:map.spawn});
+  try{for(const reference of fixture.campaign)playSelection(map,createLegacyWorldPorts(map),reference,{seed,physics});}
+  finally{physics.dispose();map.destroy();rt.dispose();}
+ }
 });

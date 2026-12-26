@@ -102,9 +102,16 @@ test('real Guard arm rig projects both anatomical hands and isolates overlay dra
     assert.ok(hands[0].x>.04&&hands[0].x<.48&&hands[1].x>.52&&hands[1].x<.96);
     assert.ok(hands.every(p=>p.y>.52&&p.y<.98),'Both guard hands must be inside lower screen');
     viewmodel.update({view:'third',actualSpeed:0,yaw:0,dt:1/60});
-    assert.equal(viewmodel.visible,false);assert.equal(viewmodel.camera.enabled,false);
+    assert.equal(viewmodel.visible,false);assert.equal(viewmodel.camera.camera.enabled,false);
+    assert.equal(viewmodel.camera.enabled,true,'Hidden rig entity stays enabled');
+    arms.setAction('SwordSlash',{restart:true});app.update(1/60);
+    const hiddenStart=arms.animationTime;
+    for(let i=0;i<12;i++)app.update(1/60);
+    assert.ok(arms.animationTime>hiddenStart+.1,'Native action keeps advancing out of view');
+    const hiddenPhase=arms.animationTime;
     viewmodel.update({view:'first',actualSpeed:4.75,yaw:.4,dt:1/60});
-    assert.equal(viewmodel.visible,true);assert.equal(viewmodel.camera.enabled,true);
+    assert.equal(viewmodel.visible,true);assert.equal(viewmodel.camera.camera.enabled,true);
+    assert.equal(arms.animationTime,hiddenPhase,'Camera switch does not reset native clip');
     assert.ok(arms.root.getLocalPosition().length()>1);
   }finally{runtime.dispose();}
 });

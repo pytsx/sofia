@@ -52,6 +52,25 @@ Se houver problema com o driver, adicione `?backend=webgl2` ao endereço.
 Para menor carga gráfica, use `?quality=low` (resolução da sombra e pixel ratio
 reduzidos; mesma cena). Combine com `&backend=webgl2`, se necessário. O modo opcional `?diagnostics=1` exibe FPS, tempo de frame, p95 recente, CPU update, draw calls e primitivas medidos pelo PlayCanvas no computador do jogador; não equivale a benchmark de GPU.
 
+### Física experimental (Selva)
+
+Após atualizar o repositório, execute `npm ci` (nova dependência fixada).
+A campanha normal mantém seu controlador cinemático anterior. Para testar
+Rapier 0.19.3 real, abra `http://localhost:5173/?physics=rapier&diagnostics=1`.
+Para uma prova visual imediata, acrescente `&physics-demo=1`: há **uma esfera
+laranja de teste**, a dois metros em frente ao nascimento. Comece/retome a
+campanha, caminhe com W e empurre-a; o corpo cai, recebe contato nativo e
+move a entidade renderizada pelo PlayCanvas. Não é objeto da história, não
+altera objetivos e não aparece sem essa opção. Os diagnósticos mostram o
+backend/posição física; alternar V não reinicia o corpo.
+
+A ponte original continua atravessável (seed 234890, z≈16). Com diagnóstico,
+procure a rocha original baixa em x≈50,68, z≈2,40: o controlador passa
+sobre ela com contato/suporte físico, não atravessa o interior. A segunda
+seed tem três pedras baixas também verificadas. NPCs e regras de combate
+continuam na implementação existente; não é conversão integral da física.
+Mais detalhes e prova comparativa em [piloto físico](games/divina-comedia/docs/physics-pilot.md).
+
 ## Arquitetura
 
 - `packages/engine` — runtime Sofia, ciclo de vida e atualização fixa a 60 Hz,
