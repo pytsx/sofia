@@ -1,5 +1,5 @@
 import './ui/game-ui.css';
-import {loadAnimatedCharacter,attachCharacterCamera,attachFirstPersonViewmodel,createFrameMetrics,attachAtmosphere} from '@sofia/engine';
+import {loadAnimatedCharacter,attachCharacterCamera,attachFirstPersonViewmodel,createFrameMetrics,attachAtmosphere,attachSharedRigPose} from '@sofia/engine';
 import {TONEMAP_ACES} from '@sofia/engine/playcanvas';
 import {createLegacyInput} from './legacy-input.js';
 import {createLegacyWorldPorts} from './legacy-world-ports.js';
@@ -16,7 +16,7 @@ import {createSceneSequence} from './scene-sequence.js';
 
 /** Native host composition. Simulation owns rules, player controller owns
  * actual movement and terrain contact, UI consumes only observed state. */
-export async function startSelvaRuntime({runtime,canvas,forest,character,characterFile,status,diagnostics,lowQuality=false,legacyArms=true,physicsMode='kinematic',physicsDemo=false}){
+export async function startSelvaRuntime({runtime,canvas,forest,character,characterFile,status,diagnostics,lowQuality=false,legacyArms=true,physicsMode='kinematic',physicsDemo=false,sharedRig=false}){
   const app=runtime.app,ports=createLegacyWorldPorts(forest),legacy=forest.legacy;
   let physics=null,demo=null;
   if(physicsMode==='rapier'){
@@ -38,16 +38,16 @@ export async function startSelvaRuntime({runtime,canvas,forest,character,charact
   }
   const litState=new Map();let starState;
   status.textContent='Preparando as sombras da Selva…';
-  const arms=await loadAnimatedCharacter(app,characterFile(legacyArms?'legacy-player-arms.glb':'first-person-arms.glb'),{
+  const arms=await loadAnimatedCharacter(app,characterFile(sharedRig?'legacy-player-world-arms.glb':legacyArms?'legacy-player-arms.glb':'first-person-arms.glb'),{
     name:'Viajante — braços nativos',scale:1,forwardOffset:180,clips:legacyArms?{idle:'Idle',walk:'Walk',run:'Run'}:{idle:'Guard',walk:'Guard',run:'Guard'}
   });
-  const combat=createCombatAnimationPresenter(character,arms,{legacyArms,animateArms:legacyArms});
+  const combat=createCombatAnimationPresenter(character,arms,{legacyArms,animateArms:legacyArms,sharedPose:sharedRig});
   const visuals=await createLegacyVisuals(app,file=>characterFile('legacy/'+file));
   runtime.defer(visuals.dispose);
-  const worldSword=visuals.attachSword(character),viewSword=visuals.attachSword(arms,{legacyGrip:legacyArms});
+  const worldSword=visuals.attachSword(character,{sharedSocket:sharedRig}),viewSword=visuals.attachSword(arms,{legacyGrip:legacyArms,sharedSocket:sharedRig});
   // Attach before camera hides world meshes and assigns the viewmodel layer.
   const controller=attachCharacterCamera(runtime,canvas,character,{
-    spawn:forest.spawn,heightAt:ports.heightAt,canOccupy:ports.canOccupy,eyeHeight:1.67,physics,
+    spawn:forest.spawn,heightAt:ports.heightAt,canOccupy:ports.canOccupy,eyeHeight:1.67,physics,sharedFacing:sharedRig,
     allowJump:true,lockInThird:true,scrollZoom:false,movementPolicy:actual=>({...snapshot.player.movement,
       speedMultiplier:snapshot.player.movement.speedMultiplier*ports.movementScale(controller.state,{
         ...actual,yaw:controller.heading,grounded:controller.state.grounded
@@ -56,7 +56,10 @@ export async function startSelvaRuntime({runtime,canvas,forest,character,charact
   });
   controller.camera.camera.clearColor=forest.fogColor;
   controller.camera.camera.toneMapping=TONEMAP_ACES;
-  const viewmodel=attachFirstPersonViewmodel(runtime,controller.camera,arms);
+  const eyeAnchor=sharedRig?arms.visual.findByName('PilgrimEyeSocket'):null;
+  if(sharedRig&&!eyeAnchor)throw Error('Missing original shared eye socket');
+  const viewmodel=attachFirstPersonViewmodel(runtime,controller.camera,arms,sharedRig?{framing:'fixed',offset:{x:0,y:-1.57,z:-.06},eyeAnchor,eyeOffset:{x:0,y:-.025,z:-.10},fov:54,cameraPitch:-14.6}:{});
+  const sharedPose=sharedRig?attachSharedRigPose(runtime,character,arms):null;
   status.textContent='Preparando a luz da Selva…';
   const skyOptions={profile:selvaAtmosphereProfile(legacy.seed),
     background:app.root.findByName('Firmamento'),light:app.root.findByName('Luar entre copas'),
@@ -200,7 +203,7 @@ export async function startSelvaRuntime({runtime,canvas,forest,character,charact
     // World sword mesh already belongs to the body visibility list: preserve
     // it without toggling entity enabled (which would re-add hidden meshes).
     // It is sheathed visually by scaling down in non-sword slots.
-    worldSword.setLocalScale(sword?.88:0,sword?.88:0,sword?.88:0);
+    const bladeScale=sword?(sharedRig?1:.88):0;worldSword.setLocalScale(bladeScale,bladeScale,bladeScale);
     const now=performance.now();
     ui.update(snapshot,{firstPerson:controller.view==='first',locked:controller.locked,
       subtitle:now<subtitleUntil?subtitle:null,notice:now<noticeUntil?notice:'',aiming:controller.input.aim,
@@ -217,17 +220,18 @@ export async function startSelvaRuntime({runtime,canvas,forest,character,charact
           'p95 '+f(m.p95FrameMs,1)+' ms ('+m.samples+' frames)  |  CPU update '+f(m.cpuUpdateMs,1)+' ms\n'+
           f(m.drawCalls)+' draw calls  |  '+f(m.primitives)+' primitivas'+(physics?'\n'+physics.diagnostics().backend+' · x '+state.x.toFixed(2)+' · z '+state.z.toFixed(2)+' · y '+state.y.toFixed(2)+(state.grounded?' · solo':' · ar'):'');
       }
+      if(sharedPose){canvas.dataset.sharedAnimation=sharedPose.animationState;canvas.dataset.sharedPhase=String(sharedPose.normalizedTime);canvas.dataset.sharedJoints=String(sharedPose.jointCount);}
       if(physics){const d=physics.diagnostics();canvas.dataset.physicsTicks=String(d.ticks);canvas.dataset.physicsColliders=String(d.colliders);if(demo){const p=demo.position();canvas.dataset.demoX=String(p.x);canvas.dataset.demoY=String(p.y);canvas.dataset.demoZ=String(p.z);}}
       Object.assign(canvas.dataset,{x:state.x.toFixed(3),y:state.y.toFixed(3),z:state.z.toFixed(3),motion:character.animationState,
         animationTime:String(character.animationTime),orbit:controller.heading.toFixed(3),pitch:controller.pitch.toFixed(3),
         locked:String(controller.locked),bodyHidden:String(controller.bodyHidden),cameraY:controller.camera.getPosition().y.toFixed(3),
-        speed:state.actualSpeed.toFixed(3),armsVisible:String(viewmodel.visible),armModel:legacyArms?'original':'guard',frames:String(frameCount),mode:snapshot.mode,
+        speed:state.actualSpeed.toFixed(3),armsVisible:String(viewmodel.visible),armModel:sharedRig?'shared':legacyArms?'original':'guard',frames:String(frameCount),mode:snapshot.mode,
         farois:String(snapshot.torches.filter(t=>t.lit).length),enemies:String(snapshot.enemies.length),activeSlot:snapshot.player.activeSlot,
         hp:String(snapshot.player.hp),mana:String(snapshot.player.mana),energy:String(snapshot.player.energy),nativeFPS:String(m.fps??''),frameMs:String(m.frameMs??''),drawCalls:String(m.drawCalls??''),primitives:String(m.primitives??''),trackedVideoMemoryBytes:String(m.trackedVideoMemoryBytes??''),cpuUpdateMs:String(m.cpuUpdateMs??''),cpuRenderMs:String(m.cpuRenderMs??''),backend:runtime.backend,gameTime:String(snapshot.time),atmosphere:String(Boolean(atmosphere)),rain:String(atmosphere?.state.rain??0)});
     }
   });
   runtime.defer(update);
   setEnabled(false);refresh();ui.showTitle();
-  canvas.dataset.world='legacy-selva';canvas.dataset.physics=physics?'rapier':'kinematic';canvas.dataset.ready='true';
+  canvas.dataset.world='legacy-selva';canvas.dataset.rig=sharedRig?'shared':'legacy';canvas.dataset.physics=physics?'rapier':'kinematic';canvas.dataset.ready='true';
   status.textContent='SOFIA 0.1 · '+runtime.backend.toUpperCase()+(physics?' · RAPIER PILOTO':'')+(demo?' · ESFERA DE TESTE':'');
 }

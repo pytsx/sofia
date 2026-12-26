@@ -314,3 +314,35 @@ test('stationary Pilgrim finger curves stay stable across native loop boundaries
   arms.dispose();
  }finally{runtime.dispose();}
 });
+
+test('fixed model-space overlay preserves its framing and does not add gait or camera-pitch joint edits',async()=>{
+ const runtime=createHeadlessRuntime(),{app}=runtime;
+ try{
+  const worldCamera=new Entity('World eye');worldCamera.addComponent('camera');app.root.addChild(worldCamera);
+  const arms=instantiateAnimatedCharacter(app,await nativeContainer(app,'first-person-arms.glb',armsHash),{forwardOffset:180,clips:{idle:'Guard',walk:'Guard',run:'Guard'}});
+  const viewmodel=attachFirstPersonViewmodel(runtime,worldCamera,arms,{framing:'fixed',offset:{x:0,y:-1.57,z:-.06},fov:54,cameraPitch:-5.8});
+  assert.equal(arms.root.parent,worldCamera);assert.equal(viewmodel.camera.camera.fov,54);
+  const offset=arms.root.getLocalPosition().clone(),rotation=arms.root.getLocalRotation().clone();
+  for(const pitch of [-45,0,45]){
+   worldCamera.setEulerAngles(pitch,20,0);
+   viewmodel.update({view:'first',actualSpeed:7.35,yaw:.3,dt:1/60,poseOffset:{x:.25,y:.25,z:.25}});
+   assert.ok(arms.root.getLocalPosition().equals(offset));assert.ok(arms.root.getLocalRotation().equals(rotation));
+  }
+  viewmodel.setVisible(false);assert.equal(arms.root.enabled,true);assert.equal(viewmodel.camera.camera.enabled,false);
+ }finally{runtime.dispose();}
+});
+
+
+test('fixed eye anchor follows actual moving socket without changing any authored local pose',async()=>{
+ const runtime=createHeadlessRuntime(),{app}=runtime;
+ try{
+  const worldCamera=new Entity('World eye');worldCamera.addComponent('camera');app.root.addChild(worldCamera);
+  const arms=instantiateAnimatedCharacter(app,await nativeContainer(app,'first-person-arms.glb',armsHash),{forwardOffset:180,clips:{idle:'Guard',walk:'Guard',run:'Guard'}});
+  const eye=new Entity('Eye anchor probe');arms.root.addChild(eye);eye.setLocalPosition(0,1.6,-.08);
+  const viewmodel=attachFirstPersonViewmodel(runtime,worldCamera,arms,{framing:'fixed',eyeAnchor:eye,fov:54,cameraPitch:-5.8});
+  worldCamera.setPosition(3,5,7);worldCamera.setEulerAngles(-40,85,0);
+  eye.setLocalPosition(.02,1.72,.03);const authored=eye.getLocalPosition().clone();
+  viewmodel.update({view:'first',actualSpeed:0,yaw:0,dt:1/60});
+  assert.ok(eye.getPosition().distance(worldCamera.getPosition())<1e-5);assert.ok(eye.getLocalPosition().equals(authored));
+ }finally{runtime.dispose();}
+});

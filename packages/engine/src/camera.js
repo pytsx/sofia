@@ -125,7 +125,7 @@ export function interpolatePhysicalPosition(previous,current,alpha){
 export function attachCharacterCamera(runtime,canvas,character,{
   spawn,heightAt=()=>0,canOccupy=()=>true,eyeHeight=1.64,focusHeight=1.35,distance=4.8,
   walkSpeed=responsiveMovement.walkSpeed,runSpeed=responsiveMovement.runSpeed,initialView='first',
-  lockInThird=false,scrollZoom=true,allowJump=false,movementPolicy=()=>({}),physics=null
+  lockInThird=false,scrollZoom=true,allowJump=false,movementPolicy=()=>({}),physics=null,sharedFacing=false
 }){
   if(!['first','third'].includes(initialView))throw new TypeError('Invalid view mode');
   if(physics!==null&&(typeof physics?.solveMovement!=='function'||typeof physics?.reset!=='function'))throw TypeError('Invalid physical controller');
@@ -254,7 +254,7 @@ export function attachCharacterCamera(runtime,canvas,character,{
     // First-person body follows the view, not the strafing/backwards direction.
     // Native authored walking clips remain used, and view-independent rig pose
     // is maintained for the actual shadow.
-    character.root.setEulerAngles(0,firstView?yaw*180/Math.PI:state.heading,0);
+    character.root.setEulerAngles(0,(firstView||sharedFacing)?yaw*180/Math.PI:state.heading,0);
     character.setMotion(state.motion,state.actualSpeed);
   });
   function updateCamera(dt,alpha=1){
@@ -263,6 +263,7 @@ export function attachCharacterCamera(runtime,canvas,character,{
     // simulation remains fixed-tick and no movement is extrapolated.
     const {x,y,z}=physics?interpolatePhysicalPosition(previousState,state,alpha):interpolateGroundedPosition(previousState,state,alpha,heightAt,canOccupy);
     character.root.setPosition(x,y,z);
+    if(sharedFacing)character.root.setEulerAngles(0,yaw*180/Math.PI,0);
     if(lockInThird){
       aimZoom+=(Number(input.aim)-aimZoom)*(1-Math.exp(-15*Math.max(0,dt)));
       const pace=Math.max(0,state.actualSpeed-5)*1.4;

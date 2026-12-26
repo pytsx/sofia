@@ -7,3 +7,5 @@ export { attachFirstPersonViewmodel } from './viewmodel.js';
 export { readNativeFrameStats, createFrameMetrics } from './diagnostics.js';
 export { attachAtmosphere, createAtmosphereWeather, buildRidgeGeometry, loadNativeSkyCube } from './atmosphere.js';
 export {createAudioMixer,validateAudioAtlas} from './audio.js';
+
+export { attachSharedRigPose } from './shared-rig-pose.js';

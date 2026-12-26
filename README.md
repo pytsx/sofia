@@ -71,6 +71,25 @@ seed tem três pedras baixas também verificadas. NPCs e regras de combate
 continuam na implementação existente; não é conversão integral da física.
 Mais detalhes e prova comparativa em [piloto físico](games/divina-comedia/docs/physics-pilot.md).
 
+### Piloto de pose compartilhada (1ª e 3ª pessoa)
+
+A versão visual padrão permanece a já testada. Experimente o peregrino
+original completo em `http://localhost:5173/?rig=shared&diagnostics=1`.
+O corpo e o recorte ocular são duas representações renderizadas do mesmo
+rig original de 65 juntas, com 11 clipes nativos e uma única avaliação de
+animação no corpo. A espada usa o mesmo socket original em ambas; V
+não reinicia golpe, guarda, magia ou fase de movimento. A projeção de
+primeira pessoa usa o socket dos olhos animados e lentes próprias, sem
+alterar as juntas para simular o gesto. Use `?rig=legacy` (padrão) para
+voltar à versão anterior ou `?arms=guard` para o fallback de guarda.
+
+O piloto é experimental: a mão ou a lâmina podem sair do campo de visão
+em certas fases da marcha/golpe, conforme as poses naturais do corpo.
+As prévias Blender e a equivalência nativa não constituem homologação
+visual no PlayCanvas interativo. O piloto não muda dano, tempo de
+impacto, regras, mapa, save ou física selecionada. Pode combinar
+`?rig=shared&physics=rapier&diagnostics=1` caso deseje testar ambos.
+
 ## Arquitetura
 
 - `packages/engine` — runtime Sofia, ciclo de vida e atualização fixa a 60 Hz,

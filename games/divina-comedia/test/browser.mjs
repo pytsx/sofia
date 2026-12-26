@@ -71,7 +71,7 @@ try{
   await page.waitForFunction(()=>document.querySelector('#scene').dataset.view==='first'&&document.querySelector('#scene').dataset.bodyHidden==='true'&&document.querySelector('#scene').dataset.armsVisible==='true');
   assert.ok(Math.abs(Number((await inspect()).orbit)-Number(orbited.orbit))<.01);
   // Open the canonical campaign from the public UI, not injected state.
-  await page.goto(origin+'/?backend=webgl2&diagnostics=1');
+  await page.goto(origin+'/?backend=webgl2&diagnostics=1&rig=shared');
   await canvas.locator('xpath=self::*[@data-ready="true"]').waitFor({timeout:60000});
   await page.getByRole('button',{name:'Iniciar campanha'}).click();
   await page.getByRole('textbox',{name:'Nome do peregrino'}).fill('Dante');
@@ -86,6 +86,16 @@ try{
   const campaign=await inspect();assert.equal(campaign.world,'legacy-selva');
   assert.equal(campaign.farois,'0');
   assert.equal(campaign.armsVisible,'true');
+  assert.equal(campaign.rig,'shared');assert.equal(campaign.sharedJoints,'65');
+  // Hold a real authored block at the same phase in both cameras; native
+  // deterministic tests additionally exercise V during slash/cast.
+  await page.mouse.move(650,400);await page.mouse.down({button:'right'});
+  await page.waitForFunction(()=>{const d=document.querySelector('#scene').dataset;return d.sharedAnimation?.includes('SwordBlock')&&Math.abs(Number(d.sharedPhase)-.5)<.02;});
+  const held=await inspect();await page.keyboard.press('v');
+  await page.waitForFunction(()=>document.querySelector('#scene').dataset.view==='third');
+  const heldThird=await inspect();assert.equal(heldThird.sharedAnimation,held.sharedAnimation);assert.ok(Math.abs(Number(heldThird.sharedPhase)-Number(held.sharedPhase))<.02);
+  await page.keyboard.press('v');await page.waitForFunction(()=>document.querySelector('#scene').dataset.view==='first');
+  await page.mouse.up({button:'right'});
   await page.keyboard.press('Tab');
   const chart=page.getByRole('dialog',{name:'Mapa'});
   await chart.locator('canvas[aria-label^="Carta topográfica"]').waitFor({state:'visible'});

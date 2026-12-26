@@ -20,6 +20,9 @@ try{
   runtime=await createRuntime(canvas,{backend,maxPixelRatio:lowQuality?1:1.5});
   const app=runtime.app;
   const prototype=params.get('world')==='layered';
+  const requestedRig=params.get('rig')??'legacy';
+  if(!['shared','legacy'].includes(requestedRig))throw RangeError('Rig não publicado. Use rig=shared ou rig=legacy.');
+  const sharedRig=!prototype&&requestedRig==='shared'&&params.get('arms')!=='guard';
   const physicsMode=params.get('physics')??'kinematic';
   const physicsDemo=params.get('physics-demo')==='1';
   if(params.has('physics-demo')&&(!physicsDemo||physicsMode!=='rapier'||prototype))throw RangeError('Física não publicada para esta opção. Use physics=rapier&physics-demo=1 na Selva.');
@@ -38,18 +41,18 @@ try{
   if(Array.isArray(textures)&&textures.some(loaded=>!loaded))throw Error('Forest texture load failed');
   status.textContent='Preparando o viajante…';
   const characterFile=name=>new URL(import.meta.env.BASE_URL+'assets/characters/'+name,location.href).href;
-  const character=await loadAnimatedCharacter(app,characterFile('humanoid.glb'),{
+  const character=await loadAnimatedCharacter(app,characterFile(sharedRig?'legacy-player-body.glb':'humanoid.glb'),{
     name:'Viajante',scale:1,forwardOffset:180,
     clips:{idle:'Idle',creep:'Walk',walk:'Run',run:'Run'},
     // The original Quaternius Walk travels 1.04 m/s; Run_jog_forwards
     // travels 6.02 m/s. Match the authored cadence to real displacement.
-    speedByState:{creep:1.04,walk:6.02,run:6.02}
+    speedByState:sharedRig?{creep:1.45/1.1,walk:2.53/.78,run:2.53/.78}:{creep:1.04,walk:6.02,run:6.02}
   });
   runtime.defer(character.dispose);
   const diagnostics=import.meta.env.DEV || params.has('diagnostics');
   if(!prototype){
     const {startSelvaRuntime}=await import('./selva-runtime.js');
-    await startSelvaRuntime({runtime,canvas,forest,character,characterFile,status,diagnostics,lowQuality,physicsMode,physicsDemo,legacyArms:params.get('arms')!=='guard'});
+    await startSelvaRuntime({runtime,canvas,forest,character,characterFile,status,diagnostics,lowQuality,physicsMode,physicsDemo,sharedRig,legacyArms:params.get('arms')!=='guard'});
     runtime.start();
   }else{
   const {initialJourney,journeyView,inspectLandmark}=await import('./progression.js');
@@ -115,6 +118,6 @@ try{
   try{runtime?.dispose();}catch(cleanupError){console.error(cleanupError);}
   status.textContent='Não foi possível iniciar Sofia.';
   const failure=document.querySelector('#failure');
-  failure.textContent=error instanceof RangeError&&(error.message.startsWith('Seed não publicada')||error.message.startsWith('Física não publicada')||error.message.startsWith('Física Rapier'))?error.message:'A cena requer suporte a WebGL 2 ou WebGPU e os assets locais. Tente um navegador atualizado.';
+  failure.textContent=error instanceof RangeError&&(error.message.startsWith('Seed não publicada')||error.message.startsWith('Física não publicada')||error.message.startsWith('Física Rapier')||error.message.startsWith('Rig não publicado'))?error.message:'A cena requer suporte a WebGL 2 ou WebGPU e os assets locais. Tente um navegador atualizado.';
   failure.hidden=false;console.error(error);
 }

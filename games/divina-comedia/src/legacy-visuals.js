@@ -27,7 +27,9 @@ export async function createLegacyVisuals(app,url,{loadAsset=load}={}){
     const asset=assets.get(kind),node=asset.resource.instantiateRenderEntity({castShadows:true,receiveShadows:true});
     parent.addChild(node);return node;
   };
-  const attachSword=(character,{legacyGrip=false}={})=>{
+  const attachSword=(character,{legacyGrip=false,sharedSocket=false}={})=>{
+    if(sharedSocket){const socket=character.visual.findByName('PilgrimSwordSocket');if(!socket)throw Error('Missing original shared sword socket');
+      const node=attachProp('sword',socket);node.setLocalPosition(0,0,0);node.setLocalEulerAngles(0,0,0);node.setLocalScale(1,1,1);return node;}
     const hand=character.visual.findByName('hand_r');if(!hand)throw Error('Missing authored right hand rig');
     const node=attachProp('sword',hand);node.setLocalPosition(legacyGrip?-.048:0,legacyGrip?.094:0,legacyGrip?.123:.118);node.setLocalEulerAngles(90,0,0);node.setLocalScale(.88,.88,.88);return node;
   };

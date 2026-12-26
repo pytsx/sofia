@@ -1,0 +1,148 @@
+{
+  "sourceCommit": "f23870a9f83d2107ed4bb6ed3014bb8753ae3375",
+  "sourceTree": "93ac049d7f614efd02f914067018a72319b0cbe2",
+  "armsSHA256": "4915f7f9a10cd2f94267cc96860ddfc91e89e3ffb71a888862a12e45906f0a01",
+  "file": "legacy-player-body.glb",
+  "sha256": "8a629d5f1d3de316d1c04d69d4fcc1bd948b88f791446486c11691a155e7691a",
+  "bytes": 6222568,
+  "arms": {
+    "file": "legacy-player-world-arms.glb",
+    "sha256": "4915f7f9a10cd2f94267cc96860ddfc91e89e3ffb71a888862a12e45906f0a01",
+    "bytes": 5400648
+  },
+  "bones": 65,
+  "clipsCopied": [
+    "Idle",
+    "Walk",
+    "Run",
+    "SwordIdle",
+    "SwordWalk",
+    "SwordRun",
+    "SwordSlash",
+    "SwordBlock",
+    "Guard",
+    "CastReach",
+    "CastSweep"
+  ],
+  "channels": 1430,
+  "compositionWeight": 0.8,
+  "worldMaster": [
+    {
+      "name": "Idle",
+      "source": "idle",
+      "duration": 2.5,
+      "flatSupportRange": [
+        0.0060149377133274715,
+        0.00801770080646138
+      ]
+    },
+    {
+      "name": "Walk",
+      "source": "walk",
+      "duration": 1.1,
+      "flatSupportRange": [
+        -0.10293894328764577,
+        -0.057293218682210205
+      ]
+    },
+    {
+      "name": "Run",
+      "source": "run",
+      "duration": 0.78,
+      "flatSupportRange": [
+        -0.05799999999999999,
+        -0.05799999999999999
+      ]
+    },
+    {
+      "name": "SwordIdle",
+      "source": "idle",
+      "duration": 2.5,
+      "flatSupportRange": [
+        0.016686260194688607,
+        0.027049701724765084
+      ]
+    },
+    {
+      "name": "SwordWalk",
+      "source": "walk",
+      "duration": 1.1,
+      "flatSupportRange": [
+        -0.10293894328764577,
+        -0.057293218682210205
+      ]
+    },
+    {
+      "name": "SwordRun",
+      "source": "run",
+      "duration": 0.78,
+      "flatSupportRange": [
+        -0.05799999999999999,
+        -0.05799999999999999
+      ]
+    },
+    {
+      "name": "SwordSlash",
+      "source": "attack",
+      "duration": 0.4,
+      "flatSupportRange": [
+        -0.02679871852197653,
+        0.018171813597476938
+      ]
+    },
+    {
+      "name": "SwordBlock",
+      "source": "guard",
+      "duration": 1.2,
+      "flatSupportRange": [
+        0.007217384095310739,
+        0.009152706351534437
+      ]
+    },
+    {
+      "name": "Guard",
+      "source": "prepare",
+      "duration": 1,
+      "flatSupportRange": [
+        0.008015823359393853,
+        0.008108268364780784
+      ]
+    },
+    {
+      "name": "CastReach",
+      "source": "cast",
+      "duration": 0.46,
+      "flatSupportRange": [
+        0.00772043522878639,
+        0.008021358093735123
+      ]
+    },
+    {
+      "name": "CastSweep",
+      "source": "cast",
+      "duration": 0.33,
+      "flatSupportRange": [
+        0.007723488273733939,
+        0.008021358093735123
+      ]
+    }
+  ],
+  "eyeSocket": {
+    "name": "PilgrimEyeSocket",
+    "translation": [
+      0,
+      0.1011524690811132,
+      0.0804577380257859
+    ],
+    "originalEyeCenter": [
+      0,
+      1.69857,
+      0.06594
+    ]
+  },
+  "eyeRepresentation": "original eyeDrawRange.body, full garment rings, head/face hidden",
+  "geometry": {
+    "arms": "a91a58c4350369e397fba6ee0de68068074afa6ff4c58227952bceb223f431eb",
+    "body": "34be7f2395eb42fdd8e9866f6e532f82aa9d8a64d93d6463fcd973e26f303af0"
+  }
+}
