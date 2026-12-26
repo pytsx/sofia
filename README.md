@@ -57,11 +57,24 @@ carregamento ou combate obrigatório. Examinar com E só muda a narrativa.
 
 A cena tem iluminação direcional e sombra nativas, neblina, materiais PBR com
 mapas internos de normal/difusão, terreno e vegetação procedural originais,
-ruína com objetivo, e um personagem KayKit CC0 com rig e ciclos reais de
-repouso, caminhada e corrida. O personagem é estilizado, não fotorrealista.
-A visão padrão é pelos olhos do viajante; a malha real fica apenas no
-conjunto de sombras do PlayCanvas até alternar com V. Não há mãos artificiais
-em primeira pessoa. A câmera de inspeção respeita os obstáculos já declarados.
+ruína com objetivo, e o humanoide anatômico KinemIQ/Quaternius CC0, com
+66 juntas nativas e ciclos reais de repouso, caminhada e corrida. Não é um
+modelo fotorrealista ou uma cópia de personagem comercial.
+A visão padrão é pelos olhos do viajante; a malha do corpo fica apenas no
+conjunto de sombras do PlayCanvas até alternar com V. Os antebraços e mãos
+originais do mesmo rig são visíveis em uma câmera de primeiro plano com
+pose Guard de fonte CC0, sem geometria artificial nem mãos estáticas
+desconectadas de uma pose. A camada própria mantém a profundidade do mundo
+separada, sem duplicar a sombra do corpo. A câmera de inspeção respeita os
+obstáculos já declarados.
+
+A locomoção usa a referência de velocidade da Divina Comédia original:
+4,75 m/s em movimento normal e 7,35 m/s com Shift, em vez dos antigos
+2,3/4,8 m/s desta primeira implementação Sofia. Aceleração em curva e
+frenagem usa resposta vetorial, com subpassos de colisão. O ciclo de
+corrida nativo é ajustado à velocidade real; o Walk é usado na transição
+lenta. A paridade integral de missões/mapas/combate da versão Travessia
+é um próximo recorte de migração, não está sendo reivindicada aqui.
 
 ## Validação local e limites desta versão
 
@@ -80,7 +93,7 @@ Teste gráfico opcional, executado **localmente** após o build:
 instale o Chromium do Playwright (`npx playwright-core install chromium`) ou
 informe `$env:CHROME_BIN` com o caminho do seu Chromium/Chrome/Edge, então rode
 `npm run test:browser`. O teste usa o bundle efetivo, comprova entrada/câmera,
-animação e ausência de pedidos HTTP externos.
+animação, alternância de braços/visão e ausência de pedidos HTTP externos.
 
 Nesta entrega, a renderização interativa e a comparação visual/FPS na GPU
 do usuário ainda precisam de homologação. A floresta tem geometria agrupada
@@ -93,8 +106,8 @@ serão adicionados apenas quando validados. Não há CI nem hospedagem externa.
 
 - [PlayCanvas Engine 2.25.0 (MIT)](https://github.com/playcanvas/engine/releases/tag/v2.25.0),
   licença em [licenses/PlayCanvas-MIT.txt](licenses/PlayCanvas-MIT.txt).
-- [Knight — KayKit Adventurers, CC0](games/divina-comedia/public/assets/characters/KNIGHT-PROVENANCE.md):
-  GLB original, licença e SHA-256.
+- [Humanoide e antebraços KinemIQ/Quaternius, CC0](games/divina-comedia/public/assets/characters/HUMANOID-PROVENANCE.md):
+  GLBs derivados deterministicamente, licença, fonte e SHA-256.
 - [Mapas de materiais Poly Haven, CC0](games/divina-comedia/assets/forest/README.md),
   com manifesto de bytes e SHA-256.
 - Nenhum asset comercial, trecho de código da Travessia ou música de terceiros.

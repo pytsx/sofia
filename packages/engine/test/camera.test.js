@@ -64,7 +64,7 @@ test('native camera controller switches view and handles pointer-lock denial wit
     emit(canvas,'pointerup',{button:0,pointerId:1});
     assert.equal(requests,1);assert.equal(controller.locked,true);
     emit(doc,'mousemove',{movementX:100,movementY:10});
-    const yaw=controller.heading;assert.ok(yaw<-.3);
+    const yaw=controller.heading;assert.ok(yaw<-.2);
     emit(canvas,'keydown',{code:'KeyV'});
     assert.equal(controller.view,'third');assert.equal(controller.locked,false);assert.equal(controller.heading,yaw);
     emit(canvas,'keydown',{code:'KeyV'});
@@ -76,7 +76,7 @@ test('native camera controller switches view and handles pointer-lock denial wit
     emit(canvas,'pointerdown',{button:0,pointerId:3,clientX:0,clientY:0});
     emit(canvas,'pointermove',{pointerId:3,clientX:80,clientY:20});
     emit(canvas,'pointerup',{button:0,pointerId:3});
-    assert.ok(controller.heading<yaw-.2);assert.equal(requests,2);
+    assert.ok(controller.heading<yaw-.15);assert.equal(requests,2);
     emit(canvas,'keydown',{code:'Escape'});
     assert.equal(controller.locked,false);
   }finally{runtime.dispose();}

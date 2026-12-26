@@ -1,9 +1,9 @@
 import {Entity,KEY_W,KEY_A,KEY_S,KEY_D,KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT,KEY_SHIFT,Vec3} from 'playcanvas';
-import {advanceCharacter} from './character.js';
+import {advanceCharacter,responsiveMovement} from './character.js';
 
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 const wrapRadians=value=>((value+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;
-export const EYE_PITCH_LIMIT=1.35;
+export const EYE_PITCH_LIMIT=1.49;
 /** Direction is independent of locomotion pitch. Forward at yaw 0 is -Z. */
 export function eyeDirection(yaw,pitch){
   if(![yaw,pitch].every(Number.isFinite))throw new TypeError('Invalid eye angles');
@@ -97,7 +97,7 @@ export function interpolateGroundedPosition(previous,current,alpha,heightAt,canO
  * A view switch changes only camera presentation, not the kinematic actor. */
 export function attachCharacterCamera(runtime,canvas,character,{
   spawn,heightAt=()=>0,canOccupy=()=>true,eyeHeight=1.64,focusHeight=1.35,distance=4.8,
-  walkSpeed=2.3,runSpeed=4.8,initialView='first'
+  walkSpeed=responsiveMovement.walkSpeed,runSpeed=responsiveMovement.runSpeed,initialView='first'
 }){
   if(!['first','third'].includes(initialView))throw new TypeError('Invalid view mode');
   const app=runtime.app,keyboard=app.keyboard,doc=canvas.ownerDocument;
@@ -114,8 +114,8 @@ export function attachCharacterCamera(runtime,canvas,character,{
   const isLocked=()=>doc.pointerLockElement===canvas;
   const look=(dx,dy)=>{
     if(!Number.isFinite(dx)||!Number.isFinite(dy))return;
-    yaw=wrapRadians(yaw-dx*.004);
-    if(view==='first')eyePitch=clamp(eyePitch-dy*.003,-EYE_PITCH_LIMIT,EYE_PITCH_LIMIT);
+    yaw=wrapRadians(yaw-dx*.0024);
+    if(view==='first')eyePitch=clamp(eyePitch-dy*.0024,-EYE_PITCH_LIMIT,EYE_PITCH_LIMIT);
     else orbitPitch=clamp(orbitPitch+dy*.004,.08,.9);
   };
   const releaseCapture=()=>{
@@ -195,7 +195,7 @@ export function attachCharacterCamera(runtime,canvas,character,{
     // Native authored walking clips remain used, and view-independent rig pose
     // is maintained for the actual shadow.
     character.root.setEulerAngles(0,firstView?yaw*180/Math.PI:state.heading,0);
-    character.setMotion(state.motion);
+    character.setMotion(state.motion,state.actualSpeed);
   });
   function updateCamera(dt,alpha=1){
     // Interpolate only between two consecutive validated fixed positions,

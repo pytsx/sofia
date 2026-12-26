@@ -1,5 +1,5 @@
 import './style.css';
-import { createRuntime,loadAnimatedCharacter,attachCharacterCamera } from '@sofia/engine';
+import { createRuntime,loadAnimatedCharacter,attachCharacterCamera,attachFirstPersonViewmodel } from '@sofia/engine';
 import {KEY_E,TONEMAP_ACES,Color} from '@sofia/engine/playcanvas';
 import { buildForest } from './forest.js';
 import { initialJourney,journeyView,inspectLandmark } from './progression.js';
@@ -27,10 +27,13 @@ try{
   const textures=await forest.ready;
   if(Array.isArray(textures)&&textures.some(loaded=>!loaded))throw Error('Forest texture load failed');
   status.textContent='Preparando o viajante…';
-  const character=await loadAnimatedCharacter(app,new URL(import.meta.env.BASE_URL+'assets/characters/knight.glb',location.href).href,{
-    name:'Viajante',scale:.75,forwardOffset:180,
-    clips:{idle:'Idle',walk:'Walking_A',run:'Running_A'},
-    hide:['1H_Sword_Offhand','Badge_Shield','Rectangle_Shield','Round_Shield','Spike_Shield','1H_Sword','2H_Sword']
+  const characterFile=name=>new URL(import.meta.env.BASE_URL+'assets/characters/'+name,location.href).href;
+  const character=await loadAnimatedCharacter(app,characterFile('humanoid.glb'),{
+    name:'Viajante',scale:1,forwardOffset:180,
+    clips:{idle:'Idle',creep:'Walk',walk:'Run',run:'Run'},
+    // The original Quaternius Walk travels 1.04 m/s; Run_jog_forwards
+    // travels 6.02 m/s. Match the authored cadence to real displacement.
+    speedByState:{creep:1.04,walk:6.02,run:6.02}
   });
   runtime.defer(character.dispose);
   const {spawn,bounds,heightAt}=forest;
@@ -39,12 +42,19 @@ try{
   const controller=attachCharacterCamera(runtime,canvas,character,{spawn,heightAt,canOccupy});
   controller.camera.camera.clearColor=new Color(.105,.155,.17);
   controller.camera.camera.toneMapping=TONEMAP_ACES;
+  const firstPersonArms=await loadAnimatedCharacter(app,characterFile('first-person-arms.glb'),{
+    name:'Viajante — braços nativos',scale:1,forwardOffset:180,
+    clips:{idle:'Guard',walk:'Guard',run:'Guard'}
+  });
+  const viewmodel=attachFirstPersonViewmodel(runtime,controller.camera,firstPersonArms);
+
   let journey=initialJourney(),frameCount=0,lastView='',messageUntil=0;
   const diagnostics=import.meta.env.DEV || params.has('diagnostics');
   const landmarks=forest.landmarks;
   if(!landmarks?.entrance||!landmarks?.lower)throw Error('Continuous world landmarks required');
-  const update=runtime.onFrame(()=>{
+  const update=runtime.onFrame(dt=>{
     const state=controller.state;
+    viewmodel.update({view:controller.view,actualSpeed:state.actualSpeed,yaw:controller.heading,dt});
     let view=journeyView(journey,landmarks,state);
     if(view.nearby&&app.keyboard.wasPressed(KEY_E)){
       const result=inspectLandmark(journey,landmarks,state);
@@ -73,6 +83,7 @@ try{
       canvas.dataset.orbit=controller.heading.toFixed(3);canvas.dataset.pitch=controller.pitch.toFixed(3);
       canvas.dataset.locked=String(controller.locked);canvas.dataset.bodyHidden=String(controller.bodyHidden);
       canvas.dataset.cameraY=controller.camera.getPosition().y.toFixed(3);
+      canvas.dataset.speed=state.actualSpeed.toFixed(3);canvas.dataset.armsVisible=String(viewmodel.visible);
       canvas.dataset.frames=String(frameCount);
     }
   });

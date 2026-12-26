@@ -35,7 +35,7 @@ try{
   const initial=await inspect();
   assert.equal(initial.motion,'idle');
   assert.equal(initial.view,'first');
-  assert.equal(initial.bodyHidden,'true');
+  assert.equal(initial.bodyHidden,'true');assert.equal(initial.armsVisible,'true');
   assert.ok(Number(initial.cameraY)>1.4);
   // Keyboard fallback is available even without pointer-lock permission.
   await page.keyboard.down('ArrowRight');
@@ -51,8 +51,9 @@ try{
   await page.waitForFunction(z=>Number(document.querySelector('#scene').dataset.z)<z-1,Number(initial.z),{timeout:10000});
   await page.waitForFunction(()=>document.querySelector('#scene').dataset.motion==='walk');
   const walked=await inspect();
+  assert.ok(Number(walked.speed)>4.6);
   await page.keyboard.down('Shift');
-  await page.waitForFunction(()=>document.querySelector('#scene').dataset.motion==='run');
+  await page.waitForFunction(()=>document.querySelector('#scene').dataset.motion==='run'&&Number(document.querySelector('#scene').dataset.speed)>7.2);
   await page.waitForFunction(z=>Number(document.querySelector('#scene').dataset.z)<z-1,Number(walked.z));
   await page.keyboard.up('Shift');await page.keyboard.up('w');
   await page.waitForFunction(()=>document.querySelector('#scene').dataset.motion==='idle');
@@ -60,14 +61,14 @@ try{
   assert.ok(Number(stopped.z)<Number(initial.z)-2);
   await page.keyboard.press('v');
   await page.waitForFunction(()=>document.querySelector('#scene').dataset.view==='third');
-  const third=await inspect();
+  const third=await inspect();assert.equal(third.armsVisible,'false');
   assert.ok(Math.abs(Number(third.orbit)-Number(stopped.orbit))<.01,'View switch preserves yaw');
   // Third person drag remains available and does not request pointer lock.
   await page.mouse.move(650,400);await page.mouse.down();await page.mouse.move(820,430,{steps:10});await page.mouse.up();
-  await page.waitForFunction(yaw=>Math.abs(Number(document.querySelector('#scene').dataset.orbit)-yaw)>.3,Number(third.orbit));
+  await page.waitForFunction(yaw=>Math.abs(Number(document.querySelector('#scene').dataset.orbit)-yaw) >.3,Number(third.orbit));
   const orbited=await inspect();
   await page.keyboard.press('v');
-  await page.waitForFunction(()=>document.querySelector('#scene').dataset.view==='first'&&document.querySelector('#scene').dataset.bodyHidden==='true');
+  await page.waitForFunction(()=>document.querySelector('#scene').dataset.view==='first'&&document.querySelector('#scene').dataset.bodyHidden==='true'&&document.querySelector('#scene').dataset.armsVisible==='true');
   assert.ok(Math.abs(Number((await inspect()).orbit)-Number(orbited.orbit))<.01);
   assert.deepEqual(errors,[]);assert.deepEqual(remote,[]);
   if(process.env.SOFIA_SCREENSHOT)await page.screenshot({path:process.env.SOFIA_SCREENSHOT});

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createHeadlessRuntime,advanceCharacter} from '@sofia/engine';
+import {createHeadlessRuntime,advanceCharacter,responsiveMovement} from '@sofia/engine';
 import {buildForest,forestHeight,forestPathX} from '../src/forest.js';
 
 test('one native scene supports a real continuous descent and return along the physical route',()=>{
@@ -33,7 +33,7 @@ test('one native scene supports a real continuous descent and return along the p
           const old=s,yaw=Math.atan2(-(target.x-s.x),-(target.z-s.z));
           s=advanceCharacter(s,{forward:1,strafe:0},yaw,1/60,{heightAt:forest.heightAt,canOccupy});
           const dist=Math.hypot(s.x-old.x,s.z-old.z);
-          assert.ok(dist<.061,'No jump or teleport');
+          assert.ok(dist<=responsiveMovement.walkSpeed/60+1e-7,'No jump or teleport');
           if(dist>.001)maxGrade=Math.max(maxGrade,Math.abs(s.y-old.y)/dist);
           assert.ok(Math.abs(s.y-forest.heightAt(s.x,s.z))<1e-9);
           assert.ok(canOccupy(s.x,s.z));
