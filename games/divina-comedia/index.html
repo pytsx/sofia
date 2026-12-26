@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101b1b">
+  <title>Sofia · A Divina Comédia</title>
+</head>
+<body>
+  <main id="game">
+    <canvas id="scene" tabindex="0" aria-label="Selva Escura, ambiente 3D interativo"></canvas>
+    <div class="vignette" aria-hidden="true"></div>
+    <header class="chapter">
+      <span class="eyebrow">A DIVINA COMÉDIA / SOFIA</span>
+      <h1>Selva Escura</h1>
+      <p>Nel mezzo del cammin di nostra vita.</p>
+    </header>
+    <aside class="objective" aria-label="Objetivo">
+      <span class="eyebrow">CANTO I</span><strong>Encontre o vestígio de luz</strong>
+      <span id="distance">A floresta aguarda.</span><span id="interact" hidden>E · Examinar</span>
+    </aside>
+    <footer class="controls">
+      <span><kbd>W A S D</kbd> Caminhar</span>
+      <span><kbd>SHIFT</kbd> Correr</span>
+      <span><kbd>ARRASTE</kbd> Câmera</span>
+      <span><kbd>SCROLL</kbd> Zoom</span>
+    </footer>
+    <div id="status" role="status" class="status">Preparando a floresta…</div>
+    <section id="failure" hidden role="alert"></section>
+    <section id="message" hidden role="status"></section>
+  </main>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

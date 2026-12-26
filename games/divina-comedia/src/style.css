@@ -1,0 +1,22 @@
+:root{font-family:system-ui,-apple-system,sans-serif;color:#f6ecd6;background:#101b1b;font-synthesis:none}
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden}
+#game,#scene{width:100vw;height:100dvh;position:relative;display:block}
+#scene{outline:none;touch-action:none;cursor:grab}
+#scene:active{cursor:grabbing}
+.vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 42%,transparent 45%,#060c1299 100%)}
+.chapter,.objective,.controls,.status,#message{position:absolute;pointer-events:none;text-shadow:0 2px 8px #000}
+.chapter{top:clamp(20px,5vw,60px);left:clamp(20px,5vw,64px)}
+.eyebrow{font-size:10px;font-weight:650;letter-spacing:.23em;color:#d3b77d}
+h1{font:400 clamp(36px,5vw,72px)/.98 Georgia,serif;letter-spacing:-.035em;margin:.25em 0 .1em}
+.chapter p{font:italic clamp(12px,1.7vw,16px) Georgia,serif;color:#cfc5af}
+.objective{top:clamp(24px,5vw,60px);right:clamp(20px,5vw,64px);display:grid;gap:6px;text-align:right;max-width:250px}
+.objective strong{font:400 20px Georgia,serif}
+.objective span:not(.eyebrow){font-size:12px;color:#e3d3b1}
+.controls{bottom:23px;left:50%;transform:translateX(-50%);display:flex;gap:18px;align-items:center;justify-content:center;white-space:nowrap;color:#e2dbc8;font-size:11px;font-weight:450}
+kbd{font:600 10px system-ui,sans-serif;border:1px solid #e2dbc86b;padding:5px 7px;border-radius:4px;margin-right:4px}
+.status{bottom:17px;left:19px;font-size:10px;letter-spacing:.07em;color:#d3b77d}
+#message{bottom:18%;left:50%;transform:translateX(-50%);font:italic 24px Georgia,serif;text-align:center;max-width:min(450px,80vw);padding:20px;background:#111c1ac9;border:1px solid #c0ab8055}
+#failure{position:absolute;inset:auto 16% 40%;padding:22px;background:#2b211e;border-radius:8px;font-size:16px;line-height:1.6}
+[hidden]{display:none!important}
+@media(max-width:720px){.objective{top:auto;bottom:95px;right:16px;text-align:left;left:20px}.controls{bottom:38px;gap:10px;flex-wrap:wrap;width:92vw}.status{bottom:10px}.chapter p{max-width:85vw}}

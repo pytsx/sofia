@@ -1,0 +1,16 @@
+{
+  "name": "sofia",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": ["packages/*", "games/*"],
+  "engines": { "node": ">=22.23.2" },
+  "scripts": {
+    "dev": "npm run dev --workspace @sofia/divina-comedia",
+    "build": "npm run build --workspace @sofia/divina-comedia",
+    "preview": "npm run preview --workspace @sofia/divina-comedia",
+    "test": "node --test packages/engine/test/*.test.js games/divina-comedia/test/*.test.js games/divina-comedia/test/*.test.mjs",
+    "test:browser": "node games/divina-comedia/test/browser.mjs"
+  },
+  "devDependencies": { "playwright-core": "1.56.1" }
+}
