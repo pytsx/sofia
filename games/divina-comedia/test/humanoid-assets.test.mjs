@@ -26,8 +26,8 @@ function rows({doc,bin},i) {
 const floats=row=>Array.from({length:row.length/4},(_,i)=>row.readFloatLE(i*4))
 function meshNode(doc){return doc.nodes.find(n=>n.name==='SuperHero_Male')}
 test('official pinned CC0 derived humanoid and arms are local, exact and native rigged',async()=>{
-  assert.equal(sha(bodyBytes),'f0da88ec6d3139546587b1f8a639ffbf4b8c491678e783d29a86b4db0d653c0d')
-  assert.equal(sha(armBytes),'5c342d8bf84b19b35ce8ca593db80be90c1974dde8e2ff84ba3fd7eb50befeda')
+  assert.equal(sha(bodyBytes),'87cba330e9aae0841ee4886ee68955c7fe5a486df1b0686fab000353434485c3')
+  assert.equal(sha(armBytes),'5c6a1d266195b85c8e8930cd6a17cd3ebc70113e5a3d1f7f28cf9556a5d8148e')
   const license=await load('HUMANOID-LICENSE.txt')
   assert.equal(sha(license),'52b2a2ad3ffd1dc670b56fc175d83d71124e8f926af9c176d0509ba2ee208170')
   assert.match(license.toString(),/CC0 1.0/)
@@ -36,9 +36,9 @@ test('official pinned CC0 derived humanoid and arms are local, exact and native 
   const skin=body.doc.skins[meshNode(body.doc).skin]
   assert.equal(skin.joints.length,66)
   assert.deepEqual(arm.doc.skins[meshNode(arm.doc).skin],skin)
-  assert.deepEqual(body.doc.animations.map(a=>a.name),['Idle','Walk','Run'])
-  assert.deepEqual(arm.doc.animations.slice(0,3),body.doc.animations)
-  assert.deepEqual(arm.doc.animations.map(a=>a.name),['Idle','Walk','Run','Guard'])
+  assert.deepEqual(body.doc.animations.map(a=>a.name),['Idle','Walk','Run','SwordIdle','SwordSlash','SwordBlock','CastReach','CastSweep'])
+  assert.deepEqual(arm.doc.animations.slice(0,3),body.doc.animations.slice(0,3))
+  assert.deepEqual(arm.doc.animations.map(a=>a.name),['Idle','Walk','Run','Guard','SwordIdle','SwordSlash','SwordBlock','CastReach','CastSweep'])
 })
 test('the arms render only original forearm/hand faces with unchanged weights and material-only trim',()=>{
   const n=meshNode(body.doc),src=body.doc.meshes[n.mesh].primitives[0]
@@ -87,7 +87,7 @@ test('native locomotive clips contain changing rotations and closed horizontal p
       assert.ok([0,1].every(i=>Math.abs(values[0][i]-values.at(-1)[i])<1e-6))
     }
   }
-  const guard=arm.doc.animations.at(-1)
+  const guard=arm.doc.animations.find(a=>a.name==='Guard')
   assert.equal(guard.extras.source,'GLB/Punch_jab_left_2.glb')
   assert.equal(guard.channels.length,67)
   assert.equal(guard.channels.filter(c=>c.target.path==='rotation').length,66)

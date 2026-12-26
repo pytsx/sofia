@@ -12,6 +12,19 @@ export function eyeDirection(yaw,pitch){
   return {x:-Math.sin(yaw)*horizontal,y:Math.sin(pitch),z:-Math.cos(yaw)*horizontal};
 }
 
+/** Shoulder framing follows the gameplay heading, not a second orbit
+ * target. The native camera aims beyond the player along the same ray. */
+export function shoulderCameraRig(eye,yaw,pitch,{distance=3.36,zoom=0,side=1,speed=0}={}){
+  const direction=eyeDirection(yaw,pitch),right={x:Math.cos(yaw),y:0,z:-Math.sin(yaw)};
+  const up={x:right.y*direction.z-right.z*direction.y,y:right.z*direction.x-right.x*direction.z,z:right.x*direction.y-right.y*direction.x};
+  const shoulder=Math.cos(pitch)**2,back=distance+clamp(speed-3,0,5)*.16-clamp(zoom,0,1)*1.65;
+  const width=.64*shoulder*side,lift=(.59-.37*clamp(zoom,0,1))*shoulder;
+  return {
+    desired:{x:eye.x-direction.x*back+right.x*width+up.x*lift,y:eye.y-direction.y*back+up.y*lift,z:eye.z-direction.z*back+right.z*width+up.z*lift},
+    aim:{x:eye.x+direction.x*10,y:eye.y+direction.y*10,z:eye.z+direction.z*10}
+  };
+}
+
 /** Sweep a camera segment against the game's existing occupancy/ground seam.
  * The conservative samples stop on the near side of authored obstacles;
  * this is not a general-purpose physics raycast. */
@@ -107,7 +120,7 @@ export function attachCharacterCamera(runtime,canvas,character,{
   if(!keyboard)throw Error('Character camera requires a browser runtime');
   let view=initialView,yaw=0,eyePitch=-.04,orbitPitch=.32,zoom=distance;
   let state={...spawn,vx:0,vz:0,vy:0,grounded:true,heading:0,actualSpeed:0,motion:'idle'},previousState=state;
-  let inputEnabled=true,jumpQueued=false,dashDirection=null;
+  let inputEnabled=true,jumpQueued=false,dashDirection=null,aimZoom=0;
   let input={strafe:0,forward:0,run:false,walk:false,aim:false};
   character.root.setPosition(state.x,state.y,state.z);
   const camera=new Entity('Sofia character camera');
@@ -119,8 +132,9 @@ export function attachCharacterCamera(runtime,canvas,character,{
   const isLocked=()=>doc.pointerLockElement===canvas;
   const look=(dx,dy)=>{
     if(!Number.isFinite(dx)||!Number.isFinite(dy))return;
-    yaw=wrapRadians(yaw-dx*.0024);
-    if(view==='first')eyePitch=clamp(eyePitch-dy*.0024,-EYE_PITCH_LIMIT,EYE_PITCH_LIMIT);
+    const sensitivity=lockInThird ? .0023*(input.aim ? .46 : 1) : .0024;
+    yaw=wrapRadians(yaw-dx*sensitivity);
+    if(view==='first'||lockInThird)eyePitch=clamp(eyePitch-dy*sensitivity,-EYE_PITCH_LIMIT,EYE_PITCH_LIMIT);
     else orbitPitch=clamp(orbitPitch+dy*.004,.08,.9);
   };
   const releaseCapture=()=>{
@@ -134,7 +148,7 @@ export function attachCharacterCamera(runtime,canvas,character,{
     if(next==='third'&&!lockInThird)unlock();
     view=next;first=true;
     body.setHidden(view==='first');
-    camera.camera.fov=view==='first'?70:52;
+    camera.camera.fov=lockInThird?73:view==='first'?70:52;
     camera.camera.nearClip=view==='first'?.07:.12;
     updateCamera(0);
   };
@@ -234,6 +248,12 @@ export function attachCharacterCamera(runtime,canvas,character,{
     // simulation remains fixed-tick and no movement is extrapolated.
     const {x,y,z}=interpolateGroundedPosition(previousState,state,alpha,heightAt,canOccupy);
     character.root.setPosition(x,y,z);
+    if(lockInThird){
+      aimZoom+=(Number(input.aim)-aimZoom)*(1-Math.exp(-15*Math.max(0,dt)));
+      const pace=Math.max(0,state.actualSpeed-5)*1.4;
+      const nextFov=73-aimZoom*16+(dashDirection?9:pace);
+      camera.camera.fov+=(nextFov-camera.camera.fov)*(1-Math.exp(-10*Math.max(0,dt)));
+    }
     if(view==='first'){
       body.setHidden(true);
       target.set(x,y+eyeHeight,z);
@@ -242,6 +262,18 @@ export function attachCharacterCamera(runtime,canvas,character,{
       camera.lookAt(target.x+direction.x,target.y+direction.y,target.z+direction.z);
       position.copy(target);first=false;
       return;
+    }
+    if(lockInThird){
+      target.set(x,y+eyeHeight,z);
+      const rig=shoulderCameraRig(target,yaw,eyePitch,{zoom:aimZoom,speed:state.actualSpeed});
+      const safe=clampCameraSegment(target,rig.desired,canOccupy,heightAt);
+      desired.set(safe.x,safe.y,safe.z);
+      if(first){position.copy(desired);first=false;}
+      else position.lerp(position,desired,1-Math.exp(-14*Math.max(0,dt)));
+      const safeSmooth=clampCameraSegment(target,position,canOccupy,heightAt);
+      position.set(safeSmooth.x,safeSmooth.y,safeSmooth.z);
+      body.setHidden(position.distance(target)<.8);
+      camera.setPosition(position);camera.lookAt(rig.aim.x,rig.aim.y,rig.aim.z);return;
     }
     target.set(x,y+focusHeight,z);
     const horizontal=Math.cos(orbitPitch)*zoom;
@@ -265,7 +297,7 @@ export function attachCharacterCamera(runtime,canvas,character,{
       camera.lookAt(position.x+direction.x,position.y+direction.y,position.z+direction.z);
     }
   }
-  camera.camera.fov=view==='first'?70:52;camera.camera.nearClip=view==='first'?.07:.12;
+  camera.camera.fov=lockInThird?73:view==='first'?70:52;camera.camera.nearClip=view==='first'?.07:.12;
   updateCamera(0);
   const frame=runtime.onFrame((dt,clock)=>updateCamera(dt,clock.alpha));
   const setInputEnabled=next=>{
@@ -296,7 +328,7 @@ export function attachCharacterCamera(runtime,canvas,character,{
   };
   runtime.defer(dispose);
   return {camera,setView,setInputEnabled,resetPosition,get input(){return {...input};},get view(){return view;},get locked(){return isLocked();},get state(){return {...state};},
-    get heading(){return yaw;},get pitch(){return view==='first'?eyePitch:orbitPitch;},get bodyHidden(){return body.hidden;},dispose};
+    get heading(){return yaw;},get pitch(){return view==='first'||lockInThird?eyePitch:orbitPitch;},get bodyHidden(){return body.hidden;},dispose};
 }
 
 /** Preserve the original public third-person entry point for other games. */

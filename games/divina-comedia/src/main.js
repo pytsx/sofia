@@ -1,10 +1,6 @@
 import './style.css';
 import { createRuntime,loadAnimatedCharacter,attachCharacterCamera,attachFirstPersonViewmodel } from '@sofia/engine';
 import {KEY_E,TONEMAP_ACES,Color} from '@sofia/engine/playcanvas';
-import { buildForest } from './forest.js';
-import { buildLegacySelva } from './legacy-selva.js';
-import { startSelvaRuntime } from './selva-runtime.js';
-import { initialJourney,journeyView,inspectLandmark } from './progression.js';
 
 const canvas=document.querySelector('#scene');
 const status=document.querySelector('#status');
@@ -24,7 +20,7 @@ try{
   runtime=await createRuntime(canvas,{backend,maxPixelRatio:lowQuality?1:1.5});
   const app=runtime.app;
   const prototype=params.get('world')==='layered';
-  const forest=prototype?buildForest(app):buildLegacySelva(app,{lowQuality});
+  const forest=prototype?(await import('./forest.js')).buildForest(app):(await import('./legacy-selva.js')).buildLegacySelva(app,{lowQuality});
   if(prototype&&lowQuality)app.root.findByName('Luar entre copas').light.shadowResolution=1024;
   if(forest.destroy)runtime.defer(forest.destroy);
   const textures=await forest.ready;
@@ -41,9 +37,11 @@ try{
   runtime.defer(character.dispose);
   const diagnostics=import.meta.env.DEV || params.has('diagnostics');
   if(!prototype){
-    await startSelvaRuntime({runtime,canvas,forest,character,characterFile,status,diagnostics});
+    const {startSelvaRuntime}=await import('./selva-runtime.js');
+    await startSelvaRuntime({runtime,canvas,forest,character,characterFile,status,diagnostics,lowQuality});
     runtime.start();
   }else{
+  const {initialJourney,journeyView,inspectLandmark}=await import('./progression.js');
   const {spawn,bounds,heightAt}=forest;
   const canOccupy=(x,z)=>x>=bounds.minX+.3&&x<=bounds.maxX-.3&&z>=bounds.minZ+.3&&z<=bounds.maxZ-.3&&
     !(forest.colliders??[]).some(o=>(x-o.x)**2+(z-o.z)**2<(o.radius+.28)**2);

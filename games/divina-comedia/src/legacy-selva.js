@@ -1,4 +1,6 @@
 import * as pc from '@sofia/engine/playcanvas';
+import {createLegacySelvaSurface} from './legacy-selva-surface.js';
+import {createSelvaMarkerGlow,markerPose} from './legacy-selva-markers.js';
 import snapshot from '../assets/parity/selva-layout.json' with {type:'json'};
 import floraGeometry from '../assets/parity/flora-geometry.json' with {type:'json'};
 
@@ -23,6 +25,30 @@ export function legacySelvaHeight(x,z){
   if(offset<2.8)return Math.max(land,deck(z)-1.99*(Math.floor(offset/.35)+.5)/8);
   return land;
 }
+// Neutral, exact river parameters from the original canonical relief. The
+// map's depth is zero away from the river bank even if a valley is below the
+// extended mathematical water plane. No Travessia runtime dependency.
+function smooth01(t){t=clamp(t,0,1);return t*t*(3-2*t);}
+function lattice(x,z){
+ let v=snapshot.seed^Math.imul(x,1597334677)^Math.imul(z,3812015801);
+ v=Math.imul(v^(v>>>16),0x7feb352d);
+ v=Math.imul(v^(v>>>15),0x846ca68b);
+ return ((v^(v>>>16))>>>0)/2147483648-1;
+}
+const mix=(a,b,t)=>a+(b-a)*t;
+function noise(x,z){
+ const i=Math.floor(x),j=Math.floor(z),u=smooth01(x-i),v=smooth01(z-j);
+ return mix(mix(lattice(i,j),lattice(i+1,j),u),mix(lattice(i,j+1),lattice(i+1,j+1),u),v);
+}
+const riverA=(snapshot.seed%65536)*.000096,riverB=(snapshot.seed>>>16)*.000096;
+export function legacySelvaRiver(x){
+ return crossing+smooth01((Math.abs(x)-3)/14)*(6*Math.sin(x*.113+riverA)+4*noise(x/17,7)+2.2*Math.cos(x*.21+riverB));
+}
+export function legacySelvaRadius(x){
+ return 3.45+smooth01((Math.abs(x)-3)/6)*(1.15*noise(x/8,22)+.54*noise(x/2.8,3)+.27*noise(x/.96,4));
+}
+export function legacySelvaBank(x,z){return Math.abs(z-legacySelvaRiver(x))-legacySelvaRadius(x);}
+export function legacySelvaDepth(x,z){return legacySelvaBank(x,z)<2?Math.max(0,-.012*x-legacySelvaBed(x,z)):0;}
 export const legacySelvaInfo=Object.freeze({
   seed:snapshot.seed,source:Object.freeze({...snapshot.source}),crossing,
   items:Object.freeze(snapshot.items.map(o=>Object.freeze({...o}))),
@@ -122,7 +148,9 @@ export function buildLegacySelva(app,{lowQuality=false}={}){
    app.assets.loadFromUrl(texture,'texture',(error,asset)=>{
     if(error||!asset){resolve(false);return;}
     if(disposed){asset.unload();app.assets.remove(asset);resolve(false);return;}
-    assets.push(asset);const t=asset.resource;t.addressU=pc.ADDRESS_MIRRORED_REPEAT;t.addressV=pc.ADDRESS_MIRRORED_REPEAT;t.anisotropy=Math.min(4,device.maxAnisotropy||1);
+    assets.push(asset);const t=asset.resource;
+    if(texture===terrainUrls.terrain||texture===terrainUrls.trail||texture===terrainUrls.stone)t.srgb=true;
+    t.addressU=pc.ADDRESS_MIRRORED_REPEAT;t.addressV=pc.ADDRESS_MIRRORED_REPEAT;t.anisotropy=Math.min(4,device.maxAnisotropy||1);
     m.diffuseMap=t;if(alpha)m.opacityMap=t;
     if(alpha)m.opacityMapChannel='a';
     m.update();resolve(true);
@@ -155,6 +183,7 @@ export function buildLegacySelva(app,{lowQuality=false}={}){
  };
  const stoneMat=material('Pedra antiga','#908887',{texture:terrainUrls.stone});
  const dark=material('Pedra escura','#504b49',{texture:terrainUrls.stone});
+ const surface=createLegacySelvaSurface(app,{ground:groundMats,water:waterMat,masonry:[stoneMat,dark],lowQuality});
  const brass=material('Latão','#ba8951'),fire=material('Brasa','#ffad43',{glow:true}),ember=material('Chama','#ff6f1c',{glow:true});
  const inactive=material('Farol adormecido','#bd7038',{glow:true}),starMat=material('Estrela','#98f6ff',{glow:true});
  const pieceGroups=new Map(),p=new pc.Vec3(),q=new pc.Quat(),scale=new pc.Vec3(),transform=new pc.Mat4(),aabbScratch=new pc.BoundingBox();
@@ -235,15 +264,27 @@ export function buildLegacySelva(app,{lowQuality=false}={}){
   queue('Brasa','cone',ember,x,y+2.24,z,.23,.53,.23,0,0,0,false);
   const lamp=new pc.Entity('Tocha '+x.toFixed(2)+' '+z.toFixed(2));lamp.addComponent('light',{type:'omni',color:rgb('#ff6f1c'),intensity:6,range:8,castShadows:false});lamp.setPosition(x,y+2.34,z);root.addChild(lamp);
  }
- const markerLights=[],markerRunes=[];
+ const markerLights=[],markerRunes=[],markerVisuals=[];
+ const markerGlow=createSelvaMarkerGlow(device);
+ const markerGlowMat=material('Aura do farol — radial','#ffad43',{glow:true});
+ markerGlowMat.diffuse=new pc.Color(0,0,0);markerGlowMat.opacityMap=markerGlow;
+ markerGlowMat.opacityMapChannel='a';markerGlowMat.opacity=.7;markerGlowMat.blendType=pc.BLEND_ADDITIVEALPHA;
+ markerGlowMat.depthWrite=false;markerGlowMat.cull=pc.CULLFACE_NONE;markerGlowMat.emissiveIntensity=1;
+ markerGlowMat.update();
+ const glowMesh=mesh({pos:new Float32Array([-.5,-.5,0,.5,-.5,0,.5,.5,0,-.5,.5,0]),
+  uv:new Float32Array([0,0,1,0,1,1,0,1]),normal:new Float32Array([0,0,1,0,0,1,0,0,1,0,0,1]),
+  indices:new Uint32Array([0,1,2,0,2,3])});
  for(const item of parityInfo.items){
   const {x,y,z,id}=item;
   queue('Pedestal do farol','rod',stoneMat,x,y+.28,z,.51,.56,.51);
   queue('Aro de latão','rod',brass,x,y+.62,z,.64,.11,.64);
-  const {e,instance}=mount('Farol '+(id+1),shapeMesh.cone,inactive,false);
-  e.setPosition(x,y+1.46,z);e.setLocalScale(.18,.61,.18);
-  const ring=mount('Aro do farol '+(id+1),shapeMesh.ring,fire,false).e;ring.setPosition(x,y+1.46,z);ring.setLocalScale(.48,.48,.48);ring.setEulerAngles(90,0,0);
-  markerRunes[id]=instance;
+  const rune=new pc.Entity('Runa do farol '+(id+1));root.addChild(rune);rune.setPosition(x,y+1.52,z);
+  const {e,instance}=mount('Farol '+(id+1),shapeMesh.cone,inactive,false,rune);
+  e.setLocalScale(.18,.61,.18);
+  const ring=mount('Aro do farol '+(id+1),shapeMesh.ring,fire,false,rune).e;ring.setLocalScale(.48,.48,.48);ring.setLocalEulerAngles(90,0,0);
+  const aura=mount('Aura do farol '+(id+1),glowMesh,markerGlowMat,false).e;
+  aura.render.receiveShadows=false;aura.setPosition(x,y+1.52,z);aura.setLocalScale(2.8,2.8,1);
+  markerRunes[id]=instance;markerVisuals[id]={rune,aura,item};
   const lamp=new pc.Entity('Luz do farol '+(id+1));lamp.addComponent('light',{type:'omni',color:rgb('#ffad43'),intensity:3.5,range:6,castShadows:false});lamp.setPosition(x,y+1.6,z);lamp.enabled=false;root.addChild(lamp);markerLights[id]=lamp;
  }
  const starNode=new pc.Entity('Estrela — O primeiro passo');root.addChild(starNode);starNode.setPosition(parityInfo.star.x,parityInfo.star.y+1.15,parityInfo.star.z);
@@ -295,10 +336,22 @@ export function buildLegacySelva(app,{lowQuality=false}={}){
    foliageCells.push({...result,kind,cx:cell.cx,cz:cell.cz});
   }
  }
- function update(camera){
+ function update(camera,climate){
+  if(climate)surface.update(climate);
   const pos=camera?.getPosition?.()??camera;
   if(!pos||disposed)return;
   sky.setPosition(pos.x,pos.y??0,pos.z);
+  // The native visible rune follows the same authored bob/spin/pulse from
+  // Travessia, and a depth-tested additive quad faces the actual camera.
+  const time=Number.isFinite(climate?.time)&&climate.time>=0?climate.time:0;
+  const target=markerLights.findIndex(lamp=>!lamp.enabled);
+  for(const {rune,aura,item} of markerVisuals){
+   const pose=markerPose(time,item.id,{active:item.id===target});
+   rune.setPosition(item.x,item.y+pose.y,item.z);rune.setEulerAngles(0,pose.yaw,0);rune.setLocalScale(pose.pulse,pose.pulse,pose.pulse);
+   aura.setPosition(item.x,item.y+pose.y,item.z);aura.setLocalScale(2.8*pose.pulse,2.8*pose.pulse,1);
+   if(Math.hypot(pos.x-item.x,(pos.y??item.y)-item.y-pose.y,pos.z-item.z)>.01)
+    aura.lookAt(new pc.Vec3(pos.x,pos.y??item.y+pose.y,pos.z));
+  }
   for(const c of foliageCells){
    const d=Math.hypot(c.cx-pos.x,c.cz-pos.z),range=c.kind==='grass'?(lowQuality?18:26):c.kind==='bush'?45:115;
    const active=d<=range+8;
@@ -311,11 +364,11 @@ export function buildLegacySelva(app,{lowQuality=false}={}){
  }
  update(parityInfo.start);
  return {
-  spawn:parityInfo.start,bounds:parityInfo.bounds,heightAt:legacySelvaHeight,colliders:Object.freeze(colliders.slice()),
-  objective:parityInfo.items[0],legacy:parityInfo,fogColor,ready:Promise.all(textureTasks),update,
+  spawn:parityInfo.start,bounds:parityInfo.bounds,heightAt:legacySelvaHeight,bankAt:legacySelvaBank,depthAt:legacySelvaDepth,colliders:Object.freeze(colliders.slice()),
+  objective:parityInfo.items[0],legacy:parityInfo,fogColor,ready:Promise.all([Promise.all(textureTasks),surface.ready]).then(([base,details])=>[...base,...details]),update,updateSurface:surface.update,
   setFarol(id,on){if(!Number.isInteger(id)||!markerRunes[id])return false;markerRunes[id].material=on?fire:inactive;markerLights[id].enabled=Boolean(on);return true;},
   setStarTaken(on){starNode.enabled=!on;},
-  diagnostics:{terrainVertices:heights.length,terrainTriangles:2*N*N,sceneryCount:snapshot.scenery.length,foliageCells:foliageCells.length,floraCounts:parityInfo.floraCounts},
-  destroy(){if(disposed)return;disposed=true;root.destroy();for(const buffer of buffers)buffer.destroy();for(const m of meshes){m.decRefCount();m.destroy();}for(const m of materials)m.destroy();for(const a of new Set(assets)){a.unload();app.assets.remove(a);}}
+  diagnostics:{terrainVertices:heights.length,terrainTriangles:2*N*N,sceneryCount:snapshot.scenery.length,foliageCells:foliageCells.length,floraCounts:parityInfo.floraCounts,surface:surface.diagnostics},
+  destroy(){if(disposed)return;disposed=true;root.destroy();surface.destroy();markerGlow.destroy();for(const buffer of buffers)buffer.destroy();for(const m of meshes){m.decRefCount();m.destroy();}for(const m of materials)m.destroy();for(const a of new Set(assets)){a.unload();app.assets.remove(a);}}
  };
 }

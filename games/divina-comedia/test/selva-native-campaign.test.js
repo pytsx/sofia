@@ -23,7 +23,7 @@ function playSelection(map,ports,reference){
   assert.deepEqual(game.snapshot().slots.filter(s=>s.available).map(s=>s.id),['sword',reference.origin]);
   let p={...map.spawn,vx:0,vz:0,heading:0},stuck=0,previousDistance=999,previousTarget;
   const phases=[],lit=[],rituals=[],stages=[],deaths=[];
-  let crossing=false,maxDisplacement=0;
+  let crossing=false,maxDisplacement=0,dashes=0;
   for(let i=0;i<maxTicks;i++){
     const s=game.snapshot();
     if(s.mode!=='play'){
@@ -46,9 +46,10 @@ function playSelection(map,ports,reference){
       assert.ok(s.player.hp>0&&s.player.hp<=s.player.max);
       assert.ok(distance(p,map.legacy.exit)<3.15);
       assert.ok(crossing,'native trajectory traversed the original river bridge');
+      assert.ok(dashes>0,'Native route exercises actual directional dodge cooldown and movement');
       console.log('Selva native semantic replay:',{
         origin:reference.origin,ticks:i,legacyTicks:reference.ticks??reference.outcome.ticks,
-        hp:Number(s.player.hp.toFixed(2)),maxDisplacement:Number(maxDisplacement.toFixed(4)),lit,phases,
+        hp:Number(s.player.hp.toFixed(2)),dashes,maxDisplacement:Number(maxDisplacement.toFixed(4)),lit,phases,
         memories:saved.memories,completed:saved.completed
       });
       return {saved,phases,lit,ticks:i,hp:s.player.hp};
@@ -56,8 +57,11 @@ function playSelection(map,ports,reference){
     if(stages.at(-1)!==s.mission.completed)stages.push(s.mission.completed);
     if(s.mission.completed<4)assert.equal(s.exit.unlocked,false,'Gate opened before mandatory guardian');
     const player=s.player,target=s.mission.target;
-    const foe=s.enemies.filter(e=>e.hp>0&&distance(e,p)<(e.boss?20:5.8)&&ports.canSee(p,e))
-      .sort((a,b)=>Number(b.boss)-Number(a.boss)||distance(a,p)-distance(b,p))[0];
+    const threats=s.enemies.filter(e=>e.hp>0&&distance(e,p)<(e.boss?20:5.8)&&ports.canSee(p,e))
+      .sort((a,b)=>distance(a,p)-distance(b,p));
+    // A close flanking beast is an immediate threat, even during a guardian
+    // fight. Face/guard it first instead of letting its attack hit our back.
+    const foe=threats.find(e=>!e.boss&&distance(e,p)<4.2)??threats.find(e=>e.boss)??threats[0];
     const goal=foe||target,d=distance(p,goal);
     // The game convention is positive yaw toward +X; PlayCanvas controller
     // convention is the opposite. Mirror only at the same adapter boundary.
@@ -65,16 +69,23 @@ function playSelection(map,ports,reference){
       ?Math.atan2(foe.y+(foe.boss?1.85:.8)-.2-(p.y+1.67),d)
       :Math.atan2(goal.y+1.5-(p.y+1.67),d);
     let forward=d>(foe?2.5:s.mission.stage==='farol'?1.5:1.8)?1:0;
-    let strafe=0,primaryPressed=false,interactPressed=false,secondaryHeld=false;
+    let strafe=0,primaryPressed=false,interactPressed=false,secondaryHeld=false,dashPressed=false;
     if(previousTarget&&distance(previousTarget,goal)<.4&&Math.abs(previousDistance-d)<.015&&forward)stuck++;
     else stuck=0;
     previousDistance=d;previousTarget=goal;
     if(stuck>12)strafe=stuck%120<60?.9:-.9;
     if(foe){
       const slot=s.slots.find(x=>x.id===reference.origin);
-      if(foe.action==='windup'||foe.action==='charge'){
-        game.selectSlot('sword');secondaryHeld=true;forward=d<2.6?-.6:0;
-        if(foe.boss){strafe=1;forward=-.4;}
+      if(['windup','charge','leap'].includes(foe.action)){
+        game.selectSlot('sword');secondaryHeld=true;forward=d<3.8?-.65:0;
+        if(foe.boss||foe.action==='leap'){
+          strafe=1;forward=-.4;
+          // Choose an ordinary lateral/backward dodge after velocity points
+          // away from the threat. The controller must honor the game policy.
+          const vx=p.vx??0,vz=p.vz??0,m=Math.hypot(vx,vz);
+          const toward=m>.5&&d>.01?((foe.x-p.x)*vx+(foe.z-p.z)*vz)/(d*m):1;
+          if(m>.5&&toward<.2&&player.dashCD<=0&&player.energy>=22&&d<7)dashPressed=true;
+        }
       }else if(d<(reference.origin==='fire'?18:reference.origin==='ice'?5:6)&&slot.cooldown<=0&&player.mana>=slot.cost){
         game.selectSlot(reference.origin);primaryPressed=true;
       }else if(d<3.2){
@@ -88,19 +99,22 @@ function playSelection(map,ports,reference){
     }
     const jump=s.warnings.some(w=>w.life<.4&&w.life>.29&&distance(w,p)<w.r);
     const old=p;
+    const dash=player.movement.dashSpeed>0?player.movement.dashDirection:null;
     p=advanceCharacter(p,{forward,strafe,run:false,jump},-yaw,dt,{
-      heightAt:ports.heightAt,canOccupy:ports.canOccupy,speedMultiplier:player.movement.speedMultiplier
+      heightAt:ports.heightAt,canOccupy:ports.canOccupy,speedMultiplier:player.movement.speedMultiplier*ports.movementScale(p,{forward,strafe,yaw:-yaw,grounded:p.grounded!==false}),
+      overrideVelocity:dash?{x:dash.x*player.movement.dashSpeed,z:dash.z*player.movement.dashSpeed}:null
     });
     const displacement=distance(p,old);
     maxDisplacement=Math.max(maxDisplacement,displacement);
-    assert.ok(displacement<=7.35*dt+1e-7,'movement remains bounded by controller');
+    assert.ok(displacement<=Math.max(7.35,player.movement.dashSpeed)*dt+1e-7,'movement remains bounded by controller');
     assert.ok(ports.canOccupy(p.x,p.z),'actual character never traverses a solid collider');
     assert.ok(p.y+1e-7>=ports.heightAt(p.x,p.z),'character remains on or above native support');
     if(Math.abs(p.x)<=2.05&&Math.abs(p.z-map.legacy.crossing)<.2)crossing=true;
-    game.step(dt,{position:p,yaw,pitch,actualSpeed:p.actualSpeed,primaryPressed,interactPressed,secondaryHeld});
+    game.step(dt,{position:p,yaw,pitch,actualSpeed:p.actualSpeed,velocityX:p.vx,velocityZ:p.vz,primaryPressed,interactPressed,secondaryHeld,dashPressed});
     const events=game.drainEvents();
     for(const event of events){
       if(event.type==='phase')phases.push(event.phase);
+      if(event.type==='dash')dashes++;
       if(event.type==='farol')lit.push(event.id);
       if(event.type==='death'&&event.id==='player')deaths.push(event);
       if(event.type==='farol'&&event.id>0){

@@ -14,3 +14,17 @@
 .dc-ui .dc-boss{position:absolute;top:clamp(18px,3.5vh,44px);left:50%;translate:-50% 0;width:min(300px,42vw);text-align:center;text-shadow:var(--dc-shadow)}.dc-ui .dc-boss strong{font:18px Georgia,serif}.dc-ui .dc-boss .dc-meter{margin:6px 0}.dc-ui .dc-boss small{font-size:10px;letter-spacing:.16em;color:var(--dc-gold)}.dc-ui .dc-charge{position:absolute;left:50%;top:53%;translate:-50%;width:54px;height:3px;background:#140f0faa}.dc-ui .dc-charge i{display:block;height:100%;background:var(--dc-gold)}.dc-ui .dc-improve{pointer-events:auto;cursor:pointer;padding:3px 7px;color:var(--dc-gold);background:#1b1512e0;border:1px solid #c4a87670;font:11px system-ui}.dc-ui .dc-improve:focus-visible{outline:2px solid #f1cf87}
 @media(max-width:650px){.dc-ui .dc-boss{top:120px;width:65vw}.dc-ui .dc-boss strong{font-size:14px}}
 .dc-ui .dc-gift-row{display:grid;grid-template-columns:24px 1fr;gap:4px 9px;align-items:center;text-align:left;border-block-start:1px solid #c6b18a30;padding:9px 0}.dc-ui .dc-gift-row svg{width:22px;height:22px;fill:none;stroke:var(--dc-gold);stroke-width:1.4}.dc-ui .dc-gift-row small,.dc-ui .dc-gift-row button{grid-column:2;color:#d1c8b7}
+
+/* Native-camera mission cue and targeted foe; both display observed gameplay only. */
+.dc-ui .dc-wound{position:absolute;inset:0;opacity:0;pointer-events:none;background:radial-gradient(ellipse,transparent 42%,#930f0fbd 100%);transition:opacity 80ms linear}
+.dc-ui .dc-mission-marker{position:absolute;translate:-50% -50%;display:grid;justify-items:center;color:#f4ca76;text-shadow:0 1px 4px #000,0 0 12px #ff983a68;gap:1px}
+.dc-ui .dc-mission-marker strong{font:400 25px/1 Georgia,serif}.dc-ui .dc-mission-marker span{font:600 13px system-ui,sans-serif}
+.dc-ui .dc-enemy{position:absolute;top:42%;left:50%;translate:-50% -100%;min-width:145px;text-align:center;color:#f1e1c0}
+.dc-ui .dc-enemy strong{font:16px Georgia,serif;text-transform:capitalize}.dc-ui .dc-enemy .dc-meter{height:9px;margin-top:5px}.dc-ui .dc-enemy .dc-meter span{display:none}
+.dc-ui .dc-distance{font-size:13px}.dc-ui .dc-meter-list{width:clamp(140px,19vw,255px)}.dc-ui .dc-meter{height:15px}.dc-ui .dc-meter span{font-size:10px;line-height:13px}
+.dc-ui .dc-slot{width:47px;min-height:50px}.dc-ui .dc-tip{font-size:11px}.dc-ui .dc-active{font-size:13px}
+@media(max-width:650px){.dc-ui .dc-enemy{top:40%;min-width:110px}.dc-ui .dc-enemy strong{font-size:13px}.dc-ui .dc-slot{width:35px;min-height:38px}.dc-ui .dc-meter-list{width:110px}.dc-ui .dc-tip{font-size:9px}}
+
+.dc-ui .dc-hit{color:#ffd69c;font-weight:700;text-shadow:0 0 8px #ff9224,0 1px 4px #000}.dc-ui .dc-boss-hint{display:block;max-width:360px;font-size:12px;color:#ded0b7;margin-top:3px;text-shadow:0 1px 5px #000}
+
+.dc-ui .dc-audio-setting{display:grid;grid-template-columns:1fr auto;gap:7px}.dc-ui .dc-audio-setting input{grid-column:1/-1;width:100%;accent-color:var(--dc-gold)}

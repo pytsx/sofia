@@ -1,0 +1,37 @@
+{
+  "sourceCommit": "f23870a9f83d2107ed4bb6ed3014bb8753ae3375",
+  "sourceSha256": "8936f29af298ef1351d572e6413fac68638c2733c58ae7dbbe9afd1853c0af94",
+  "size": 512,
+  "faces": [
+    {
+      "name": "night-px.png",
+      "sha256": "99482b9c5c283032c63180f536096806b1c009c30568cbe0e126b85773695773",
+      "bytes": 137526
+    },
+    {
+      "name": "night-nx.png",
+      "sha256": "3fdac8bcc23f868038b91734df72c6c1bad46ff53bf7476e3b813ed87d5206f2",
+      "bytes": 170828
+    },
+    {
+      "name": "night-py.png",
+      "sha256": "7036e19d2d4a9d7c2d9941405c52419f41c7958a37fc1f1a1cda04fe776a3ad9",
+      "bytes": 196987
+    },
+    {
+      "name": "night-ny.png",
+      "sha256": "d187a5b1831b6360e74e9fc1cb354ed8cf647348c2b664b945a701e441db8f05",
+      "bytes": 20688
+    },
+    {
+      "name": "night-pz.png",
+      "sha256": "c52dac229f76dbbc2006c4b720ddf960781160e74686d6ef1500103be6092449",
+      "bytes": 134458
+    },
+    {
+      "name": "night-nz.png",
+      "sha256": "a116182ba4b21b5e3a7f300d240d96b9a163e8953ddf7e24ee4ec85693b6a61b",
+      "bytes": 132635
+    }
+  ]
+}

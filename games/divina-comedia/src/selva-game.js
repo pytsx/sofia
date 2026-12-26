@@ -10,6 +10,15 @@ const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 const angle=(a,b)=>Math.atan2(b.x-a.x,a.z-b.z)
 const turn=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a))
 const finite=p=>p&&[p.x,p.y,p.z].every(Number.isFinite)
+// The original Selva actor separation uses the authored radii and an
+// additional .19 m clearance, a .4 proportional correction per fixed tick.
+// The caller applies the displacement through the native occupancy port.
+export function selvaSpacingOffset(a,b,otherRadius=b.r??.38){
+  const dx=a.x-b.x,dz=a.z-b.z,gap=Math.hypot(dx,dz),radius=a.r+otherRadius+.19
+  if(gap>=radius||gap<=1e-8)return {x:0,z:0}
+  const factor=.4*(radius-gap)/gap
+  return {x:dx*factor,z:dz*factor}
+}
 const point=p=>({x:p.x,y:p.y,z:p.z})
 const clone=value=>structuredClone(value)
 const starters=REFERENCE_STARTERS
@@ -247,6 +256,13 @@ export function createSelvaGame({legacy,heightAt,canOccupy,canSee,canSpawn=canOc
     }
     e.action=moved>1e-5?'walk':'idle'
   }
+  function separate(e){
+    for(const other of [player.position,...enemies]){
+      if(other===e||other.hp<=0)continue
+      const offset=selvaSpacingOffset(e,other,other===player.position ? .38 : other.r)
+      if(offset.x||offset.z)move(e,offset.x,offset.z)
+    }
+  }
   const eye=e=>e===player?player.position.y+M.eyeHeight:e.y+(e.boss?1.85:e.kind==='Virgílio'?1.65:.8)
   function aimed(o,range,cone=.21,vertical=true){
     const p=player.position,d=dist(p,o)
@@ -450,7 +466,12 @@ export function createSelvaGame({legacy,heightAt,canOccupy,canSee,canSpawn=canOc
         if(d>1.85&&see(e,p)){const f=Math.min(d-1.85,dt*75)/d;move(e,(p.x-e.x)*f,(p.z-e.z)*f)}
         else e.pulling=0
       }
-      if(e.stun>0){e.action=e.frozenUntil>time()?'frozen':'stunned';continue}
+      if(e.stun>0){
+        // Travessia cancels a lunge on stun. Never resume an already
+        // interrupted attack after Geada, Laço or glacial guard expires.
+        e.leap=0;e.attackType=null
+        e.action=e.frozenUntil>time()?'frozen':'stunned';continue
+      }
       const d=dist(e,p),clear=d<18&&see(e,p),visible=clear&&d<(e.boss?18:12)
       if(visible){e.awake=true;e.lastSeen=point(p);e.memoryUntil=time()+(e.boss?8:4)}
       else if(time()>e.memoryUntil&&!e.boss&&!e.wind){e.awake=false;e.action='idle';continue}
@@ -468,22 +489,29 @@ export function createSelvaGame({legacy,heightAt,canOccupy,canSee,canSpawn=canOc
           else if(d<reach+.57&&clear)hurt(e,e.damage)
           e.attackType=null;emit('attack',{id:e.id,action:e.leap>0?'leap':'attack'})
         }
-        continue
+        separate(e);continue
       }
       if(!e.awake){e.action='idle';continue}
       if(clear&&e.wait<=0&&!e.boss&&time()>=e.nextPower&&d>=2&&d<=7){
         e.nextPower=time()+5;e.wind=.8;e.attackType='leap';e.mark=point(p);e.yaw=angle(e,p);e.action='windup'
-        emit('attack',{id:e.id,action:'windup'});continue
+        emit('attack',{id:e.id,action:'windup'});separate(e);continue
       }
       const reach=e.boss?3.15:1.89
       if(clear&&d<reach&&e.wait<=0){
         e.wind=e.boss?.78:.52;e.yaw=angle(e,p);e.action='windup';e.attackType='melee'
-        emit('attack',{id:e.id,action:'windup'});continue
+        emit('attack',{id:e.id,action:'windup'});separate(e);continue
       }
       if(!clear||d>reach*.88){
-        const goal=visible?p:e.lastSeen
+        let goal=visible?p:e.lastSeen
+        // Original Selva flank: alternating sides, only clear pursuit at
+        // 3–11 m. Native occupancy/side-step still validates every move.
+        if(goal&&!e.boss&&clear&&d>3&&d<11){
+          const dir=angle(e,goal),side=e.id%2?2:-2
+          goal={x:goal.x+Math.cos(dir)*side,z:goal.z+Math.sin(dir)*side}
+        }
         if(goal)walk(e,goal,e.speed,dt)
       }else e.action='idle'
+      separate(e)
     }
     warnings=warnings.filter(w=>{
       const e=alive().find(enemy=>enemy.id===w.from)
@@ -518,7 +546,12 @@ export function createSelvaGame({legacy,heightAt,canOccupy,canSee,canSpawn=canOc
     }else if(held&&player.activeSlot!=='sword')player.charge=0
     if(input.dashPressed&&player.dashCD<=0&&player.energy>=M.dashEnergy){
       player.dash=M.dashSeconds;player.dashCD=M.dashCooldown;player.energy-=M.dashEnergy
-      player.dashDirection={x:Math.sin(player.yaw),z:-Math.cos(player.yaw)}
+      // The native controller supplies observed world-space velocity.
+      // Copy the original directional dodge: lateral/backward movement
+      // takes precedence over camera direction above .5 m/s.
+      const vx=input.velocityX,vz=input.velocityZ,speed=Math.hypot(vx,vz)
+      player.dashDirection=Number.isFinite(speed)&&speed>.5
+        ?{x:vx/speed,z:vz/speed}:{x:Math.sin(player.yaw),z:-Math.cos(player.yaw)}
       emit('dash',{direction:player.dashDirection})
     }
     if(input.interactPressed)interact()
@@ -547,6 +580,7 @@ export function createSelvaGame({legacy,heightAt,canOccupy,canSee,canSpawn=canOc
   function snapshot(){
     const t=target(),near=nearby(),completed=progress.lit.length+Number(progress.bossDefeated)
     const stage=currentTorch()?'farol':progress.bossDefeated?'exit':'boss'
+    const focused=mode==='play'?chooseTarget(20,.051):null
     const title=stage==='farol'?(progress.lit.length===0?'Acenda o primeiro farol · E':
       'Aponte para o farol e use '+(selvaGifts[progress.origin]?.name??'seu dom')+' · '+(selvaGifts[progress.origin]?.key??'')+' + clique'):
       stage==='boss'?'Supere a Fome da Loba':'Descer ao Aqueronte'
@@ -565,7 +599,8 @@ export function createSelvaGame({legacy,heightAt,canOccupy,canSee,canSpawn=canOc
         distance:dist(player.position,t),finished:progress.bossDefeated},
       torches:torches.map(o=>({...o,lit:progress.lit.includes(o.id)})),
       enemies:enemies.map(e=>({id:e.id,kind:e.kind,x:e.x,y:e.y,z:e.z,yaw:e.yaw,hp:e.hp,max:e.max,boss:e.boss,
-        phase:e.phase,awake:e.awake,action:e.action,frozen:e.frozenUntil>time(),stun:Math.max(0,e.stun),exposed:e.exposed>time(),fall:Math.max(0,e.fall)})),
+        phase:e.phase,phaseTitle:e.boss?phaseNames[e.phase-1]:null,phaseHint:e.boss?phaseLines[e.phase-1]:null,awake:e.awake,action:e.action,frozen:e.frozenUntil>time(),stun:Math.max(0,e.stun),exposed:e.exposed>time(),fall:Math.max(0,e.fall)})),
+      focusedEnemy:focused&&!focused.boss?{id:focused.id,kind:focused.kind,hp:focused.hp,max:focused.max}:null,
       guide:{id:guide.id,kind:guide.kind,x:guide.x,y:guide.y,z:guide.z,yaw:guide.yaw,action:guide.action},
       projectiles:projectiles.map(b=>({id:b.id,kind:b.kind,x:b.x,y:b.y,z:b.z,heavy:b.heavy})),
       warnings:warnings.map(w=>({...w})),star:star?{...star,taken:progress.starTaken}:null,exit:{...exit,unlocked:progress.bossDefeated}})

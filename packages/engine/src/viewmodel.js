@@ -36,16 +36,24 @@ export function attachFirstPersonViewmodel(runtime,worldCamera,character,{
   fill.addComponent('light',{type:'directional',color:new Color(1,.73,.46),intensity:.32,castShadows:false,layers:[layer.id]});
   fill.setLocalEulerAngles(-20,145,0);overlay.addChild(fill);
   let visible=true,phase=0,amplitude=0,lastYaw=null,sway=0,disposed=false;
+  const framing={x:0,y:0,z:0};
   character.root.setLocalPosition(offset.x,offset.y,offset.z);
   const setVisible=next=>{
     if(disposed||Boolean(next)===visible)return;
     visible=Boolean(next);overlay.enabled=visible;lastYaw=null;
   };
-  const update=({view,actualSpeed,yaw,dt})=>{
+  const update=({view,actualSpeed,yaw,dt,poseOffset})=>{
     setVisible(view==='first');
     if(!visible)return;
     if(![actualSpeed,yaw,dt].every(Number.isFinite))return;
     dt=Math.max(0,Math.min(.1,dt));
+    // Whole rig framing only; not a fabricated joint pose. Bounded offset
+    // accommodates authored attacks whose world-relative reach is wider.
+    for(const axis of ['x','y','z']){
+      const value=poseOffset?.[axis]??0;
+      if(!Number.isFinite(value)||Math.abs(value)>.65)throw RangeError('Invalid viewmodel framing');
+      framing[axis]+=(value-framing[axis])*(1-Math.exp(-32*dt));
+    }
     const movement=Math.max(0,Math.min(1,actualSpeed/7.35));
     amplitude+=(movement-amplitude)*(1-Math.exp(-12*dt));
     phase=(phase+Math.max(0,actualSpeed)*dt*2.7)%(Math.PI*2);
@@ -56,9 +64,9 @@ export function attachFirstPersonViewmodel(runtime,worldCamera,character,{
     // Only transform the complete real skinned viewmodel. No invented joint
     // transforms, no replicated arms on the world body, no artificial hands.
     character.root.setLocalPosition(
-      offset.x+Math.sin(phase)*.012*amplitude-sway,
-      offset.y+Math.cos(phase*2)*.018*amplitude,
-      offset.z+Math.sin(phase*2)*.012*amplitude
+      offset.x+framing.x+Math.sin(phase)*.012*amplitude-sway,
+      offset.y+framing.y+Math.cos(phase*2)*.018*amplitude,
+      offset.z+framing.z+Math.sin(phase*2)*.012*amplitude
     );
     character.root.setLocalEulerAngles(Math.sin(phase)*.65*amplitude,0,sway*18);
   };

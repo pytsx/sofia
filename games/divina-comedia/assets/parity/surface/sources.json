@@ -1,0 +1,63 @@
+[
+  {
+    "file": "rocky-terrain-normal.jpg",
+    "source": "https://polyhaven.com/a/rocky_terrain_02",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rocky_terrain_02/rocky_terrain_02_nor_gl_1k.jpg",
+    "size": 993692,
+    "md5": "c1636176f0fa8eb9b924ebdecd47ddfd",
+    "sha256": "f4f9d9671c660f4e509e96d5da3091887dfd557e1353e313fa2d1dc789499ffd",
+    "license": "CC0-1.0",
+    "map": "nor_gl"
+  },
+  {
+    "file": "rocky-terrain-rough.jpg",
+    "source": "https://polyhaven.com/a/rocky_terrain_02",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rocky_terrain_02/rocky_terrain_02_rough_1k.jpg",
+    "size": 437094,
+    "md5": "f940e341352cca8bdd2dc4d0c30f3da1",
+    "sha256": "8652ee05de206888eb77f84df7c8080f6ffef27afadb7917127726570b66c45d",
+    "license": "CC0-1.0",
+    "map": "Rough"
+  },
+  {
+    "file": "mossy-rock-normal.jpg",
+    "source": "https://polyhaven.com/a/mossy_rock",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/mossy_rock/mossy_rock_nor_gl_1k.jpg",
+    "size": 995727,
+    "md5": "59370f9b3d068271c2bccfb414dc325b",
+    "sha256": "232cdd6a9fdfd01bb8bb1f8f604c53dbca79fa0d3d7995edf85c9945757aa8df",
+    "license": "CC0-1.0",
+    "map": "nor_gl"
+  },
+  {
+    "file": "mossy-rock-rough.jpg",
+    "source": "https://polyhaven.com/a/mossy_rock",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/mossy_rock/mossy_rock_rough_1k.jpg",
+    "size": 780918,
+    "md5": "7eadb38815ad2569104d827ad8ac1572",
+    "sha256": "0a18bdeb08444b730170b0477f13940ce6cd4d82d06137df661f96d1e2a6a66e",
+    "license": "CC0-1.0",
+    "map": "Rough"
+  },
+  {
+    "file": "forest-ground-rough.jpg",
+    "source": "https://polyhaven.com/a/forest_ground_04",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_ground_04/forest_ground_04_rough_1k.jpg",
+    "size": 627507,
+    "md5": "b5c7ba5c16f00261e9a765d52cf7e0ac",
+    "sha256": "89d4d50395eb92824a64132c4bc8a5a09009071e0b325ab66dc3104c7a3090ed",
+    "license": "CC0-1.0",
+    "map": "Rough"
+  },
+  {
+    "file": "../../forest/forest-ground-normal.jpg",
+    "source": "https://polyhaven.com/a/forest_ground_04",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_ground_04/forest_ground_04_nor_gl_1k.jpg",
+    "size": 1326812,
+    "md5": "a010a0802c2d9a930c6f00d3b1f196d2",
+    "sha256": "9c3a0200e02ce40edffbbf9f5f623ef08ea9b1b7812b556182ec978f88887151",
+    "license": "CC0-1.0",
+    "map": "nor_gl",
+    "reused": true
+  }
+]

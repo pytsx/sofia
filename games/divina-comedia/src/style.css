@@ -22,3 +22,5 @@ kbd{font:600 10px system-ui,sans-serif;border:1px solid #e2dbc86b;padding:5px 7p
 #failure{position:absolute;inset:auto 16% 40%;padding:22px;background:#2b211e;border-radius:8px;font-size:16px;line-height:1.6}
 [hidden]{display:none!important}
 @media(max-width:720px){.objective{top:auto;bottom:95px;right:16px;text-align:left;left:20px}.controls{bottom:38px;gap:10px;flex-wrap:wrap;width:92vw}.status{bottom:10px}.chapter p{max-width:85vw}}
+
+.sofia-metrics{position:absolute;right:12px;bottom:72px;margin:0;padding:9px 11px;background:#111c1ad9;border:1px solid #c0ab8066;color:#f6ecd6;font:11px/1.45 monospace;pointer-events:none;z-index:20}

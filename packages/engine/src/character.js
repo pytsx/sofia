@@ -74,7 +74,7 @@ export async function loadAnimatedCharacter(app,url,options){
   return instantiateAnimatedCharacter(app,asset,options);
 }
 export function instantiateAnimatedCharacter(app,asset,{
-  name='Character',scale=1,forwardOffset=0,clips,hide=[],speedByState={},creepThreshold=1.7
+  name='Character',scale=1,forwardOffset=0,clips,hide=[],speedByState={},creepThreshold=1.7,ownsAsset=true
 }){
   if(!clips?.idle||!clips?.walk||!clips?.run)throw new TypeError('Explicit clip mapping required');
   const root=new Entity(name), visual=asset.resource.instantiateRenderEntity({castShadows:true,receiveShadows:true});
@@ -90,25 +90,54 @@ export function instantiateAnimatedCharacter(app,asset,{
     for(const [state,clip] of Object.entries(clips))visual.anim.assignAnimation(state,tracks.get(clip));
     const layer=visual.anim.baseLayer;
     layer.play('idle');
-    let active='idle';
+    let active='idle',requested='idle',requestedSpeed=0,action=null;
+    const assignedActions=new Set();
+    const applyMotion=blend=>{
+      const nominal=speedByState[requested];
+      visual.anim.speed=Number.isFinite(nominal)&&nominal>0&&Number.isFinite(requestedSpeed)?
+        Math.max(.35,Math.min(1.65,requestedSpeed/nominal)):1;
+      if(requested!==active){layer.transition(requested,blend);active=requested;}
+    };
+    const releaseAsset=()=>{if(ownsAsset){asset.unload();app.assets.remove(asset);}};
+    let disposed=false;
     return {
       root,visual,asset,
       get motion(){return active;},
       get animationState(){return layer.activeState;},
       get animationTime(){return layer.activeStateCurrentTime;},
       get clipNames(){return [...tracks.keys()];},
+      clipDuration(name){const track=tracks.get(name);if(!track)throw RangeError('Unknown authored clip');return track.duration;},
       setMotion(next,actualSpeed){
         if(next==='walk'&&Object.hasOwn(clips,'creep')&&Number.isFinite(actualSpeed)&&actualSpeed<creepThreshold)next='creep';
         if(!Object.hasOwn(clips,next))return;
-        // Match native gait playback to actual displacement, not requested
-        // input. A genuine authored jog can serve both logical walk/sprint.
-        const nominal=speedByState[next];
-        visual.anim.speed=Number.isFinite(nominal)&&nominal>0&&Number.isFinite(actualSpeed)?
-          Math.max(.35,Math.min(1.65,actualSpeed/nominal)):1;
-        if(next===active)return;
-        layer.transition(next,.14);active=next;
+        requested=next;requestedSpeed=actualSpeed;
+        // Controller continues reporting actual movement while native action
+        // holds the layer. Restore latest locomotion on release.
+        if(!action)applyMotion(.14);
       },
-      dispose(){root.destroy();asset.unload();app.assets.remove(asset);}
+      setAction(clip,{speed=1,blend=.08,loop=false,restart=false}={}){
+        if(!tracks.has(clip)||!Number.isFinite(speed)||speed<0||speed>8||
+           !Number.isFinite(blend)||blend<0||blend>.5)throw new RangeError('Invalid authored action');
+        const state='action:'+clip+':'+(loop?'loop':'once');
+        if(!assignedActions.has(state)){layer.assignAnimation(state,tracks.get(clip),1,loop);assignedActions.add(state);}
+        visual.anim.speed=speed;
+        if(active===state&&!restart)return;
+        action=state;active=state;
+        layer.transition(state,blend,0);
+      },
+      clearAction(blend=.12){
+        if(!action)return;
+        action=null;applyMotion(blend);
+      },
+      get action(){return action;},
+      get actionDuration(){return layer.activeStateDuration;},
+      freezeAnimationAt(seconds){
+        if(!action||!Number.isFinite(seconds)||seconds<0||seconds>layer.activeStateDuration)
+          throw new RangeError('Invalid authored action sample time');
+        layer.activeStateCurrentTime=seconds;visual.anim.speed=0;
+      },
+      dispose(){if(!disposed){disposed=true;root.destroy();releaseAsset();}}
+
     };
-  }catch(error){root.destroy();asset.unload();app.assets.remove(asset);throw error;}
+  }catch(error){root.destroy();if(ownsAsset){asset.unload();app.assets.remove(asset);}throw error;}
 }

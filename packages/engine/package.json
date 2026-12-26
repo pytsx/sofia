@@ -5,7 +5,8 @@
   "private": true,
   "exports": {
     ".": "./src/index.js",
-    "./playcanvas": "./src/playcanvas.js"
+    "./playcanvas": "./src/playcanvas.js",
+    "./vfx": "./src/vfx.js"
   },
   "dependencies": { "playcanvas": "2.25.0" }
 }

@@ -19,3 +19,10 @@ test('versioned Sofia namespace does not import or overwrite the old game',()=>{
 test('corrupt, unsupported or hostile storage stays unavailable; write failures never claim save',()=>{
  const storage=fakeStorage();const store=profileStore(storage);const p=createProfile();assert.equal(store.write(p,{unknown:true}),false);assert.equal(store.read(),null);assert.equal(store.write(p),true);assert.deepEqual(store.read(),{profile:p,checkpoint:null});storage.entries.set(STORAGE_KEY,'{"version":2,"profile":{}}');assert.equal(store.read(),null);storage.entries.set(STORAGE_KEY,'['+'0,'.repeat(40000)+']');assert.equal(store.read(),null);assert.equal(profileStore({getItem(){throw Error('blocked')},setItem(){throw Error('quota')}}).write(p),false);assert.equal(parseProfile({...p,origin:'heal'}),null);assert.equal(parseProfile({...p,extra:true}),null);assert.equal(GIFTS.fire.name,'Brasa');
 });
+test('HUD directional marker and focused health are strictly projected from native snapshot',()=>{
+ const v=projectGameSnapshot({mode:'play',player:{hp:80},mission:{completed:1,nearby:{kind:'farol',label:'Use Brasa'}},focusedEnemy:{kind:'onça',hp:34,max:56}}, {marker:{x:97,y:45,glyph:'›',distance:12},hurt:.45});
+ assert.equal(v.interactKey,false);assert.deepEqual(v.marker,{x:97,y:45,glyph:'›',distance:12});
+ assert.deepEqual(v.focusedEnemy,{name:'onça',health:{value:34,max:56}});assert.equal(v.hurt,.45);
+ const invalid=projectGameSnapshot({focusedEnemy:{kind:'onça',hp:NaN,max:56}}, {marker:{x:NaN,y:45,glyph:'›',distance:12},hurt:Infinity});
+ assert.equal(invalid.marker,null);assert.equal(invalid.focusedEnemy,null);assert.equal(invalid.hurt,0);
+});

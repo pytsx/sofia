@@ -46,7 +46,7 @@ O mapa padrão agora é o mapa original Selva Escura da Travessia (seed 234890),
 O modo normal tenta WebGPU via PlayCanvas e usa WebGL 2 como alternativa.
 Se houver problema com o driver, adicione `?backend=webgl2` ao endereço.
 Para menor carga gráfica, use `?quality=low` (resolução da sombra e pixel ratio
-reduzidos; mesma cena). Combine com `&backend=webgl2`, se necessário.
+reduzidos; mesma cena). Combine com `&backend=webgl2`, se necessário. O modo opcional `?diagnostics=1` exibe FPS, tempo de frame, p95 recente, CPU update, draw calls e primitivas medidos pelo PlayCanvas no computador do jogador; não equivale a benchmark de GPU.
 
 ## Arquitetura
 
@@ -82,7 +82,18 @@ A locomoção usa a referência de velocidade da Divina Comédia original:
 2,3/4,8 m/s desta primeira implementação Sofia. Aceleração em curva e
 frenagem usa resposta vetorial, com subpassos de colisão. O ciclo de
 corrida nativo é ajustado à velocidade real; o Walk é usado na transição
-lenta. A Selva canônica é o recorte inicial de migração; os demais sete reinos ainda não estão implementados. O guia usa o humanoide CC0 já aprovado com o cajado original, aproximação de arte (o visual exato do guia legado ainda não foi convertido). As animações de ataque das feras são derivadas do original e tocadas pelo AnimComponent nativo. O rig do jogador ainda está em polimento de ataque/magia.
+lenta. A Selva canônica é o recorte inicial de migração; os demais sete reinos ainda não estão implementados. O guia usa a geometria, rosto, capuz, túnica, halo e cajado originais
+da Travessia, convertidos offline com o rig Quaternius e cinco clipes.
+As feras mantêm a geometria original convertida e suas animações de
+repouso/caminhada/ataque no AnimComponent. Os braços de primeira pessoa nesta fatia mantêm a pose de guarda da revisão anterior,
+enquanto a recuperação das mãos e braçadeiras originais está em revisão visual.
+O corpo de terceira pessoa usa clipes de ataque, bloqueio e magia nativos;
+os eventos, efeitos e áudio permanecem ligados ao instante real das regras.
+A ambientação usa céu cubemap derivado do panorama autoral, iluminação e
+chuva nativas, materiais PBR e água animada; os sons são os arquivos
+originais autorizados (tema, combate, efeitos e voz). F2 regula áudio.
+O resultado gráfico e FPS ainda precisam da execução no computador
+do jogador; os testes headless verificam contratos, não qualidade visual.
 
 ## Validação local e limites desta versão
 

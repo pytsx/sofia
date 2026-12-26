@@ -14,12 +14,12 @@ The archive's original README/CC0 license is retained as HUMANOID-LICENSE.txt
 
 ## Derived runtime files
 
-- humanoid.glb SHA-256 f0da88ec6d3139546587b1f8a639ffbf4b8c491678e783d29a86b4db0d653c0d.
+- humanoid.glb SHA-256 87cba330e9aae0841ee4886ee68955c7fe5a486df1b0686fab000353434485c3.
   Native 66-joint human rig; original 12,566 body triangles plus eyes and
   eyebrows; original anatomical model, skin weights, bind transforms and
   materials. Y-up, height approximately 1.82m, forward +Z. Source KinemIQ
   mannequin asset is not a clothed/photorealistic knight.
-- first-person-arms.glb SHA-256 5c342d8bf84b19b35ce8ca593db80be90c1974dde8e2ff84ba3fd7eb50befeda.
+- first-person-arms.glb SHA-256 5c6a1d266195b85c8e8930cd6a17cd3ebc70113e5a3d1f7f28cf9556a5d8148e.
   Forearm and hand triangles only, selected from the same original body using
   majority lower-arm/hand/finger skin influence. 2,528 compact original
   vertices, 3,992 original faces, exact original joint weights, vertex
@@ -66,3 +66,41 @@ Walk, Run and arms Guard actions. Native humanoid and first-person view
 renders were visually inspected: anatomical fists, forearms and material
 trim visible; upper-arm cut removed to avoid a visible shoulder seam.
 This file-level/Blender proof is separate from PlayCanvas runtime proof.
+
+## Authored Selva combat extension
+
+The two runtime GLBs retain the original exact model and all earlier tracks.
+The deterministic append-only derivative tool
+`tools/assets/append-kinemiq-combat.py ARCHIVE ORIGINAL_GLB OUTPUT_GLB`
+accepts only the two exact earlier GLBs (hashes embedded in the script).
+First reproduce these original GLBs into temporary files using the two
+preparation scripts above, then append the five combat clips to each.
+All asset rotation channels/times and mesh bytes remain source data.
+Only net horizontal pelvis displacement is removed, as for gait.
+The exact archive also contains, under the same CC0 license:
+
+- SwordIdle: Idle_with_a_sword; SwordSlash: Sword_slash;
+  SwordBlock: Block_with_the_sword.
+- CastSweep: Punch_jab_left_2 (left-arm gesture); CastReach:
+  Punch_cross_right_2 (right-arm gesture). These are repurposed authored
+  striking gestures, **not** dedicated magical motion capture.
+- Relaxed neutral is the original animated Idle; charging uses the previously
+  held authored Guard. The sword block holds an actual middle source sample
+  at 0.60s while defense remains true, with native blend to recovery.
+
+The game presenter plays those tracks on the actual body and first-person
+arm rig, compressing the slash to the historical 0.40/0.56s action cooldown
+and cast to the existing 0.33/0.46/0.64s presentation window. The game still
+applies hits, costs, and casting at its original tick, independently of clip
+timing. Native camera-relative whole-rig framing is bounded and smoothed;
+no skeletal keyframes or joint poses are authored in code. The exact same
+skin and model are still used. No new open-hand magical mocap or modeled
+metal bracer is claimed.
+
+Actual PlayCanvas NullGraphicsDevice tests parse both GLBs and evaluate
+authored joints, action interruption/recovery, sustained block, native
+skin, shared asset ownership, and camera-projected hand trajectories.
+At least one actual hand projects inside the viewport in all sampled
+frames for the six tested Idle/SwordIdle/SwordSlash/SwordBlock/CastReach/
+CastSweep tracks at the intended framing. This is a projection/pose proof,
+not a browser-rendered visual or a sword/impact synchronization guarantee.

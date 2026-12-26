@@ -81,3 +81,15 @@ test('native camera controller switches view and handles pointer-lock denial wit
     assert.equal(controller.locked,false);
   }finally{runtime.dispose();}
 });
+
+test('gameplay shoulder camera uses the same heading/pitch ray rather than an unrelated orbit',async()=>{
+  const {shoulderCameraRig,eyeDirection}=await import('../src/camera.js');
+  const eye={x:2,y:1.67,z:4},yaw=.7,pitch=-.45;
+  const rig=shoulderCameraRig(eye,yaw,pitch,{speed:5}),dir=eyeDirection(yaw,pitch);
+  assert.ok(Math.abs((rig.aim.x-eye.x)/10-dir.x)<1e-8);
+  assert.ok(Math.abs((rig.aim.y-eye.y)/10-dir.y)<1e-8);
+  assert.ok(Math.abs((rig.aim.z-eye.z)/10-dir.z)<1e-8);
+  assert.ok(Math.hypot(rig.desired.x-eye.x,rig.desired.y-eye.y,rig.desired.z-eye.z)>3);
+  const zoom=shoulderCameraRig(eye,yaw,pitch,{speed:5,zoom:1});
+  assert.ok(Math.hypot(zoom.desired.x-eye.x,zoom.desired.y-eye.y,zoom.desired.z-eye.z)<Math.hypot(rig.desired.x-eye.x,rig.desired.y-eye.y,rig.desired.z-eye.z));
+});

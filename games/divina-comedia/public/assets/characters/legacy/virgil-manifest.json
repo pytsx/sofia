@@ -1,0 +1,52 @@
+{
+  "sourceCommit": "f23870a9f83d2107ed4bb6ed3014bb8753ae3375",
+  "sourceTree": "93ac049d7f614efd02f914067018a72319b0cbe2",
+  "file": "virgil.glb",
+  "sha256": "9169557e063985e41885b80f7bdc433c50d9643a069a36b49490132885994200",
+  "bytes": 4086876,
+  "bones": 65,
+  "meshes": 71,
+  "skinned": 6,
+  "triangles": 30152,
+  "bounds": {
+    "min": [
+      -0.9294300217841565,
+      -0.009510000378042465,
+      -0.4708512840270998
+    ],
+    "max": [
+      0.9294300079345701,
+      1.9440210964183808,
+      0.2609925943908866
+    ]
+  },
+  "staffIncluded": true,
+  "forward": "+Z",
+  "animations": [
+    {
+      "name": "Idle",
+      "duration": 2.5,
+      "tracks": 54
+    },
+    {
+      "name": "Walk",
+      "duration": 1.1,
+      "tracks": 53
+    },
+    {
+      "name": "Run",
+      "duration": 0.78,
+      "tracks": 53
+    },
+    {
+      "name": "Talk",
+      "duration": 2.93333,
+      "tracks": 54
+    },
+    {
+      "name": "Cast",
+      "duration": 0.5,
+      "tracks": 54
+    }
+  ]
+}

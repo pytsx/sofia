@@ -31,3 +31,22 @@ One canonical Selva Escura. Original 144×144 m terrain, 192×192 quads/37,249 v
 Native PlayCanvas renders the same data using single native terrain geometry split by surface material, honest native bridge/side tread supports, the original authored vegetation mesh and LOD transforms, native instancing, and a rebuilt silhouette of the seeded distant city, decorative architecture and objective markers. Surface shaders, water dynamics/reflections, weather, postprocessing, animation, and the collision implementation are intentionally not imported. Material mixing, sky gradient, fog/light response, farol shapes and skyline shading are approximations, not pixel-identical claims. Grass grouping/LOD visibility differs; original placement input is preserved. A stable seed makes engine comparison repeatable but does not represent every random Selva visit. Combat, quests, and other chapters are separate gameplay work.
 
 Native headless tests verify all 589 original height queries, original file checksums, actual native terrain vertices/73,728 triangles, and controller traversal of the original bridge in both directions. They cannot establish rendered graphical similarity, frame rate, browser texture decoding or subjective playfeel.
+
+## Canonical world-query parity
+
+`tools/export-selva-ports-oracle.mjs /absolute/path/to/travessia` samples the
+actual original `layout(0,234890)` and `blocked` entry points from the same
+verified source tree into a test-only fixture: 2,090 bank/depth/player-circle/
+dry-spawn queries and 2,065 closed-segment sight queries. The native world map
+exposes the original seeded bank/depth functions; dry valleys outside the
+river never become flooded just because they lie below the mathematical water
+plane. Sight preserves Travessia's original horizontal analytic circle test
+(radius .06 including both endpoints), not sampled sight or new 3D terrain
+occlusion. Player circle clearance defaults to the source character's .38 m
+radius. The original native step-up behavior for low scenery and slope limits
+are still different from the Sofia kinematic controller; do not equate this
+world-query parity to full collision-solver parity.
+
+The three native campaign semantic replays (Chama, Geada and Laço) pass after
+the correction, with the original mandatory faróis, all three guardian phases
+and the exit. No gameplay fixtures or behavior were modified to achieve that.

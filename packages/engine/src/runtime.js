@@ -1,18 +1,20 @@
 import {
   AppBase, AppOptions, createGraphicsDevice, DEVICETYPE_WEBGPU, DEVICETYPE_WEBGL2,
   NullGraphicsDevice, RenderComponentSystem, CameraComponentSystem, LightComponentSystem,
+  SoundManager,SoundComponentSystem,AudioListenerComponentSystem,AudioHandler,ParticleSystemComponentSystem,
   AnimComponentSystem, ScriptComponentSystem,
   ContainerHandler, AnimationHandler, AnimClipHandler, AnimStateGraphHandler, TextureHandler,
   Keyboard, FILLMODE_NONE, RESOLUTION_AUTO
 } from 'playcanvas';
 import { createFixedClock } from './clock.js';
 
-const systems = [RenderComponentSystem,CameraComponentSystem,LightComponentSystem,AnimComponentSystem,ScriptComponentSystem];
-const handlers = [ContainerHandler,AnimationHandler,AnimClipHandler,AnimStateGraphHandler,TextureHandler];
+const systems = [RenderComponentSystem,CameraComponentSystem,LightComponentSystem,AnimComponentSystem,ScriptComponentSystem,SoundComponentSystem,AudioListenerComponentSystem,ParticleSystemComponentSystem];
+const handlers = [ContainerHandler,AnimationHandler,AnimClipHandler,AnimStateGraphHandler,TextureHandler,AudioHandler];
 
 function createApp(canvas,device,{ keyboard, hz, maxSteps } = {}) {
   const options = new AppOptions();
   options.graphicsDevice = device;
+  options.soundManager = new SoundManager();
   options.componentSystems = systems;
   options.resourceHandlers = handlers;
   if (keyboard) options.keyboard=keyboard;
