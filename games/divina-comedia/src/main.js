@@ -2,10 +2,12 @@ import './style.css';
 import { createRuntime,loadAnimatedCharacter,attachCharacterCamera } from '@sofia/engine';
 import {KEY_E,TONEMAP_ACES,Color} from '@sofia/engine/playcanvas';
 import { buildForest } from './forest.js';
+import { initialJourney,journeyView,inspectLandmark } from './progression.js';
 
 const canvas=document.querySelector('#scene');
 const status=document.querySelector('#status');
 const distanceLabel=document.querySelector('#distance');
+const objectiveTitle=document.querySelector('#objective-title');
 const interactLabel=document.querySelector('#interact');
 const message=document.querySelector('#message');
 const viewLabel=document.querySelector('#view-label');
@@ -37,17 +39,22 @@ try{
   const controller=attachCharacterCamera(runtime,canvas,character,{spawn,heightAt,canOccupy});
   controller.camera.camera.clearColor=new Color(.105,.155,.17);
   controller.camera.camera.toneMapping=TONEMAP_ACES;
-  let completed=false,frameCount=0,lastView='';
+  let journey=initialJourney(),frameCount=0,lastView='',messageUntil=0;
   const diagnostics=import.meta.env.DEV || params.has('diagnostics');
-  const objective=forest.objective??{x:0,z:-25};
+  const landmarks=forest.landmarks;
+  if(!landmarks?.entrance||!landmarks?.lower)throw Error('Continuous world landmarks required');
   const update=runtime.onFrame(()=>{
     const state=controller.state;
-    const remaining=Math.hypot(state.x-objective.x,state.z-objective.z);
-    distanceLabel.textContent=completed?'Caminho reencontrado.':Math.ceil(remaining)+' m até o vestígio';
-    interactLabel.hidden=completed||remaining>3;
-    if(!completed&&remaining<=3&&app.keyboard.wasPressed(KEY_E)){
-      completed=true;message.textContent='E então, além das sombras, o caminho voltou a existir.';message.hidden=false;
+    let view=journeyView(journey,landmarks,state);
+    if(view.nearby&&app.keyboard.wasPressed(KEY_E)){
+      const result=inspectLandmark(journey,landmarks,state);
+      journey=result.journey;view=journeyView(journey,landmarks,state);
+      if(result.message){message.textContent=result.message;message.hidden=false;messageUntil=performance.now()+7000;}
     }
+    if(!message.hidden&&performance.now()>messageUntil)message.hidden=true;
+    objectiveTitle.textContent=view.title;
+    distanceLabel.textContent=view.completed?'Explore ou retorne à floresta.':Math.ceil(view.distance)+' m até o próximo vestígio';
+    interactLabel.hidden=!view.nearby;
     const currentView=controller.view+(controller.locked?':locked':'');
     if(currentView!==lastView){
       lastView=currentView;
@@ -60,7 +67,7 @@ try{
     frameCount++;
     // Inspection is opt-in for regression tests; does not expose mutation.
     if(diagnostics){
-      canvas.dataset.x=state.x.toFixed(3);canvas.dataset.z=state.z.toFixed(3);
+      canvas.dataset.x=state.x.toFixed(3);canvas.dataset.y=state.y.toFixed(3);canvas.dataset.z=state.z.toFixed(3);
       canvas.dataset.motion=character.animationState;
       canvas.dataset.animationTime=String(character.animationTime);
       canvas.dataset.orbit=controller.heading.toFixed(3);canvas.dataset.pitch=controller.pitch.toFixed(3);

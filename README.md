@@ -50,6 +50,11 @@ reduzidos; mesma cena). Combine com `&backend=webgl2`, se necessário.
   a implementação do renderer, sistema de materiais, rig ou animação.
 - `package-lock.json` — versões reproduzíveis: PlayCanvas 2.25.0, Vite 8.4.6.
 
+A **Selva Escura** e o **Limiar da Descida** formam um único mapa físico: a caminhada
+passa pelas ruínas, desce uma passagem de pedra até o piso inferior (mais de 10 m
+abaixo) e permite voltar pelo mesmo caminho. Não há portal, teleporte, tela de
+carregamento ou combate obrigatório. Examinar com E só muda a narrativa.
+
 A cena tem iluminação direcional e sombra nativas, neblina, materiais PBR com
 mapas internos de normal/difusão, terreno e vegetação procedural originais,
 ruína com objetivo, e um personagem KayKit CC0 com rig e ciclos reais de
@@ -65,7 +70,8 @@ npm test
 npm run build
 ```
 
-Os testes exercitam o AppBase/NullGraphicsDevice reais, passos fixos, a
+Os testes exercitam uma descida e subida completas (mesma movimentação e
+colisão do jogo, passos fixos, sem teleporte), o AppBase/NullGraphicsDevice reais, a
 geometria e as texturas da floresta, a licença/hash do GLB original e o
 AnimComponent nativo (poses dos ossos mudam). O teste headless usa texturas
 1x1 apenas para verificar o rig, sem alegar renderização.

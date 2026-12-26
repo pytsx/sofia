@@ -6,11 +6,13 @@ const TAU = Math.PI * 2;
 const lerp = (a,b,t) => a+(b-a)*t;
 const clamp = (x,a,b) => Math.max(a,Math.min(b,x));
 const smooth = (a,b,t) => { t=clamp((t-a)/(b-a),0,1);return t*t*(3-2*t); };
-const pathX = z => 3.7*Math.sin((z-25)*.068)+2.2*Math.sin((z-25)*.132);
+export const forestPathX = z => 3.7*Math.sin((z-25)*.068)+2.2*Math.sin((z-25)*.132);
+const pathX=forestPathX;
+const descent=z=>-10.6*smooth(0,30,-z-49);
 export const forestHeight = (x,z) => {
   const h = .72*Math.sin(x*.108+z*.041)+.66*Math.cos(z*.101-x*.073)+.27*Math.sin(x*.38)*Math.cos(z*.29);
   const edge = smooth(2.3,9,Math.abs(x-pathX(z)));
-  return h*(.28+.72*edge)+edge*.18*Math.sin(x*.73+z*.59);
+  return h*(.28+.72*edge)+edge*.18*Math.sin(x*.73+z*.59)+descent(z);
 };
 function rng(seed) { return () => { seed |= 0; seed=seed+0x6D2B79F5|0; let t=Math.imul(seed^seed>>>15,1|seed); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
 const add = (a,b) => a.map((v,i)=>v+b[i]);
@@ -134,6 +136,47 @@ function block(batch,cx,cy,cz,w,h,d,angle,color,random) {
     const t=tint(color,lerp(.82,1.16,random()));batch.face(p[a],p[b],p[c],t);batch.face(p[a],p[c],p[d],t);
   }
 }
+// The cavern is part of this terrain, not a second level or teleport.
+// Each rock-wall cross-section follows the same continuous height function
+// as the player. Collider rows coincide with the visible shell, preserving the
+// existing horizontal movement contract without pretending to support stacked
+// traversable floors. The upper route remains accessible in both directions.
+const caveStart=-57, caveEnd=-92;
+// Keep sizes predictable with positive depth; no steep jumps in wall position.
+const caveHalfWidth=z=>5.1+3.1*smooth(17,25,caveStart-z)-1.5*smooth(30,35,caveStart-z);
+const caveFootprint=(x,z)=>z<caveStart+3 && Math.abs(x-pathX(z))<caveHalfWidth(z)+2.2;
+function cavernShell(inner,outer,colliders,random) {
+  const segments=30, sides=14, inside=[],outside=[];
+  const cold=[75,94,98], exterior=[88,104,103];
+  for(let k=0;k<=segments;k++){
+    const z=lerp(caveStart,caveEnd,k/segments),x=pathX(z),base=forestHeight(x,z);
+    const w=caveHalfWidth(z),h=5.6+3.3*smooth(17,25,caveStart-z);
+    const a=[],b=[];
+    for(let j=0;j<=sides;j++){
+      const theta=j/sides*Math.PI;
+      const rumple=1+.07*Math.sin(k*1.9+j*.73)+.04*Math.cos(j*2.13-k*.43);
+      const px=x+w*rumple*Math.cos(theta);
+      const ground=forestHeight(px,z)-.38;
+      const y=lerp(ground,base+h*rumple,Math.sin(theta));
+      a.push([px,y,z]);
+      b.push([x+(w*rumple+.8)*Math.cos(theta),y+.75*Math.sin(theta),z]);
+    }
+    if(k>0)for(let j=0;j<sides;j++){
+      const c=tint(cold,lerp(.72,1.25,random())),d=tint(exterior,lerp(.72,1.20,random()));
+      inner.face(inside[k-1][j],inside[k-1][j+1],a[j],c);
+      inner.face(inside[k-1][j+1],a[j+1],a[j],c);
+      outer.face(outside[k-1][j],b[j],outside[k-1][j+1],d);
+      outer.face(outside[k-1][j+1],b[j],b[j+1],d);
+    }
+    if(k===0||k===segments)for(let j=0;j<sides;j++){
+      const c=tint(exterior,lerp(.85,1.12,random()));
+      if(k===0){outer.face(a[j],b[j],a[j+1],c);outer.face(a[j+1],b[j],b[j+1],c);}
+      else{outer.face(a[j],a[j+1],b[j],c);outer.face(a[j+1],b[j+1],b[j],c);}
+    }
+    inside.push(a);outside.push(b);
+    for(const j of [0,sides])colliders.push({x:a[j][0],z,radius:1.18});
+  }
+}
 function makeMaterial(name,color,rough=.92, twoSided=false){
   const material=new pc.StandardMaterial();material.name=name;
   material.diffuse=new pc.Color(...color);material.diffuseMapVertexColor=true;
@@ -158,16 +201,16 @@ export function buildForest(app) {
   };
   // Fine terrain grid; slope normals derived from the same height function as
   // character queries. Twenty-five geographic vegetation batches aid culling.
-  const min=-86,max=86,step=1.075,N=Math.round((max-min)/step);
+  const min=-86,max=86,step=1.075,N=Math.round((max-min)/step),extraRows=12;
   const ground=new Batch();
-  for(let iz=0;iz<=N;iz++)for(let ix=0;ix<=N;ix++){
-    const x=min+(max-min)*ix/N,z=min+(max-min)*iz/N,y=forestHeight(x,z);
+  for(let iz=0;iz<=N+extraRows;iz++)for(let ix=0;ix<=N;ix++){
+    const x=min+(max-min)*ix/N,z=min+(max-min)*(iz-extraRows)/N,y=forestHeight(x,z);
     const n=unit([forestHeight(x-.05,z)-forestHeight(x+.05,z),.1,forestHeight(x,z-.05)-forestHeight(x,z+.05)]);
     const along=Math.abs(x-pathX(z)),p=1-smooth(1.6,4.1,along+.22*Math.sin(z*.94));
-    const hue=lerpVec([105,126,98],[181,165,132],p),variance=.90+.10*Math.sin(x*1.35+z*.51)*Math.cos(z*2.1);
+    const hue=lerpVec(lerpVec([105,126,98],[181,165,132],p),[118,133,137],caveFootprint(x,z)?smooth(0,10,-z-54)*.7:0),variance=.90+.10*Math.sin(x*1.35+z*.51)*Math.cos(z*2.1);
     ground.vertex([x,y,z],n,[x*.54,z*.54],tint(hue,variance));
   }
-  for(let iz=0;iz<N;iz++)for(let ix=0;ix<N;ix++){const a=iz*(N+1)+ix,b=a+N+1;ground.tri(a,b,a+1);ground.tri(a+1,b,b+1);}
+  for(let iz=0;iz<N+extraRows;iz++)for(let ix=0;ix<N;ix++){const a=iz*(N+1)+ix,b=a+N+1;ground.tri(a,b,a+1);ground.tri(a+1,b,b+1);}
   mount('Solo e caminho sinuoso',ground,floorMat,false);
   const spacing=34.4;
   for(let rz=0;rz<5;rz++)for(let rx=0;rx<5;rx++){
@@ -176,19 +219,19 @@ export function buildForest(app) {
     const near=Math.abs(left+spacing*.5)<40 && Math.abs(top+spacing*.5)<58;
     for(let i=0;i<(near?39:30);i++){
       const x=left+random()*spacing,z=top+random()*spacing;
-      if(Math.abs(x-pathX(z))<3.35+random()*.5 || Math.hypot(x-pathX(-48),z+48)<9)continue;
+      if(Math.abs(x-pathX(z))<3.35+random()*.5 || Math.hypot(x-pathX(-48),z+48)<9 || caveFootprint(x,z))continue;
       if(colliders.some(c=>Math.hypot(x-c.x,z-c.z)<2.6+c.radius))continue;
       const h=lerp(10.5,22,random()),radius=lerp(.31,.9,random())*(random()<.11?1.75:1);
       tree(b,l,x,z,h,radius,random,near);colliders.push({x,z,radius:radius*1.24});
     }
     for(let i=0;i<(near?68:28);i++){
       const x=left+random()*spacing,z=top+random()*spacing,d=Math.abs(x-pathX(z));
-      if(d<1.9 || Math.hypot(x-pathX(-48),z+48)<4.2)continue;
+      if(d<1.9 || Math.hypot(x-pathX(-48),z+48)<4.2 || caveFootprint(x,z))continue;
       fern(l,x,z,lerp(.46,1.52,random()),random);
     }
     for(let i=0;i<16;i++){
       const x=left+random()*spacing,z=top+random()*spacing;
-      if(Math.abs(x-pathX(z))<2.25)continue;
+      if(Math.abs(x-pathX(z))<2.25 || caveFootprint(x,z))continue;
       const s=lerp(.2,1.3,random());stone(r,x,forestHeight(x,z)-.08,z,s,s*lerp(.45,.95,random()),s*lerp(.6,1.3,random()),random);if(s>.85)colliders.push({x,z,radius:s*.75});
     }
     mount('Troncos e raízes '+rx+' / '+rz,b,barkMat,near);
@@ -238,6 +281,70 @@ export function buildForest(app) {
   // raymarch, procedural sky, or secondary graphics engine.
   const beacon=new pc.Entity('Luz através das ruínas');beacon.addComponent('light',{type:'omni',color:new pc.Color(1,.64,.31),intensity:4.3,range:13,castShadows:false});beacon.setLocalPosition(rx,ry+4,rz-3);root.addChild(beacon);
 
+  // Original environmental storytelling: a weathered marker near the old
+  // arch points down into the valley; the floor itself slopes continuously.
+  const geology=rng(0x51f0a02),tunnelInner=new Batch(),tunnelOuter=new Batch();
+  const caveDetails=new Batch(),metalwork=new Batch(),embers=new Batch();
+  const caveMat=makeMaterial('Calcário úmido — teto e paredes',[1,1,1],.83,true);
+  const glowMat=makeMaterial('Brasa na vigília',[1,1,1],.9,true);
+  glowMat.emissive=new pc.Color(1,.35,.075);glowMat.emissiveIntensity=1.5;glowMat.update();
+  materials.push(caveMat,glowMat);
+  cavernShell(tunnelInner,tunnelOuter,colliders,geology);
+  const markerZ=-46.5,markerX=pathX(markerZ)-2.25,markerY=forestHeight(markerX,markerZ);
+  block(caveDetails,markerX,markerY+.4,markerZ,.95,.8,.75,0,grey,geology);
+  block(caveDetails,markerX,markerY+.89,markerZ,1.18,.18,1.02,-.14,[149,149,119],geology);
+  colliders.push({x:markerX,z:markerZ,radius:.6});
+  // Embedded bronze 'arrow' fragments indicate the real continuation.
+  for(let i=0;i<3;i++){
+    const x=markerX+.15*i;
+    block(metalwork,x,markerY+.985,markerZ-.36+i*.12,.12,.045,.18,0,[171,123,61],geology);
+  }
+  for(let z=-54;z>caveEnd+2;z-=3.1) for(const side of [-1,1]){
+    const offset=z>caveStart?3.8:caveHalfWidth(z)-.6;
+    const x=pathX(z)+side*offset, h=forestHeight(x,z);
+    const size=lerp(.45,1.1,geology());
+    stone(caveDetails,x,h-.12,z,size,size*lerp(1.2,2.6,geology()),size*.88,geology,[86,107,113]);
+    colliders.push({x,z,radius:size*.75});
+  }
+  // Individual stone ribs above the path and warm votive lamps on the inside
+  // edges reveal scale, surface contact and depth while leaving the walk clear.
+  for(const [z,side] of [[-59,1],[-65,-1],[-73,1],[-80,-1],[-87,1]]){
+    const x=pathX(z)+side*(caveHalfWidth(z)-2),y=forestHeight(x,z);
+    block(caveDetails,x,y+.52,z,.72,1.04,.72,0,[87,111,117],geology);
+    block(metalwork,x,y+1.11,z,.62,.22,.62,0,[104,91,60],geology);
+    stone(embers,x,y+1.24,z,.19,.45,.19,geology,[255,140,48]);
+    colliders.push({x,z,radius:.58});
+    const lamp=new pc.Entity('Vigília '+z);lamp.addComponent('light',{type:'omni',color:new pc.Color(1,.55,.22),intensity:3.5,range:11,castShadows:false});
+    lamp.setLocalPosition(x,y+1.62,z);root.addChild(lamp);
+  }
+  // The chamber's fissure is visible from the descent; the cold light at the
+  // lower opening contrasts with the bronze lights without a loading seam.
+  const lowerZ=-84.5,lowerX=pathX(lowerZ),lowerY=forestHeight(lowerX,lowerZ);
+  const fissureZ=-91.7,fissureX=pathX(fissureZ),fissureY=forestHeight(fissureX,fissureZ);
+  for(const side of [-1,1]){
+    const x=fissureX+side*2.0;
+    for(let row=0;row<5;row++)block(caveDetails,x,fissureY+.49+row*.95,fissureZ,1.1,.9,1.4,lerp(-.05,.05,geology()),[91,108,114],geology);
+    colliders.push({x,z:fissureZ,radius:.85});
+  }
+  // Impassable but physical rubble, with a line of sight toward the next tier.
+  // This pilot ends here, not in an invisible warp trigger.
+  for(let i=-3;i<=3;i++){
+    const x=fissureX+i*1.45,z=fissureZ+lerp(-.15,.15,geology());
+    const size=lerp(.88,1.15,geology());
+    stone(caveDetails,x,forestHeight(x,z)-.08,z,size,lerp(1.15,2.2,geology()),.93,geology,[64,91,106]);
+    colliders.push({x,z,radius:1.0});
+  }
+  const next=new pc.Entity('Claridade da fenda inferior');next.addComponent('light',{type:'omni',color:new pc.Color(.31,.68,.94),intensity:5,range:15,castShadows:false});
+  next.setLocalPosition(fissureX,fissureY+3.4,fissureZ-2);root.addChild(next);
+  const lowerGlow=new pc.Entity('Vestígio da câmara');lowerGlow.addComponent('light',{type:'omni',color:new pc.Color(.73,.81,1),intensity:2.4,range:11,castShadows:false});
+  lowerGlow.setLocalPosition(lowerX,lowerY+4.7,lowerZ);root.addChild(lowerGlow);
+  mount('Abóbada de pedra — interior',tunnelInner,caveMat);
+  mount('Flanco rochoso da descida',tunnelOuter,caveMat);
+  mount('Estratos, vigílias e fenda',caveDetails,rockMat);
+  mount('Bronze envelhecido',metalwork,rockMat);
+  mount('Brasas da vigília',embers,glowMat,false);
+
+
   const loadTexture=(file,material,property)=>new Promise(resolve=>{
     const url=file;
     app.assets.loadFromUrl(url,'texture',(error,asset)=>{
@@ -255,8 +362,13 @@ export function buildForest(app) {
   const spawnZ=25,spawnX=pathX(spawnZ);
   return {
     spawn:{x:spawnX,y:forestHeight(spawnX,spawnZ),z:spawnZ},
-    bounds:{minX:-82,maxX:82,minZ:-82,maxZ:82},
-    objective:{x:rx,y:ry,z:rz+1.5},heightAt:forestHeight,colliders,ready,
+    bounds:{minX:-82,maxX:82,minZ:-96,maxZ:82},
+    objective:{x:pathX(markerZ),y:forestHeight(pathX(markerZ),markerZ),z:markerZ},
+    landmarks:{entrance:{x:pathX(markerZ),y:forestHeight(pathX(markerZ),markerZ),z:markerZ},lower:{x:lowerX,y:lowerY,z:lowerZ}},
+    // Read-only designer/test route: character movement is never relocated to
+    // these waypoints. The regular controller can walk either direction.
+    route:Object.freeze([...Array.from({length:Math.ceil(markerZ-lowerZ)},(_,i)=>{const z=markerZ-i;return Object.freeze({x:pathX(z),z});}),Object.freeze({x:lowerX,z:lowerZ})]),
+    heightAt:forestHeight,colliders,ready,
     destroy(){if(disposed)return;disposed=true;root.destroy();for(const mesh of meshes)mesh.destroy();for(const mat of materials)mat.destroy();for(const asset of assets){asset.unload();app.assets.remove(asset);}}
   };
 }

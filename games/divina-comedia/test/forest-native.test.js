@@ -3,19 +3,19 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {createHeadlessRuntime} from '@sofia/engine';
-import {buildForest,forestHeight} from '../src/forest.js';
+import {buildForest,forestHeight,forestPathX} from '../src/forest.js';
 
 test('original native PlayCanvas forest builds, has a navigable path and cleans up',async()=>{
   const runtime=createHeadlessRuntime();
   try{
     const forest=buildForest(runtime.app);
     await forest.ready;
-    assert.equal(forest.colliders.length,712);
+    assert.equal(forest.colliders.length,786);
     assert.equal(forest.spawn.y,forestHeight(forest.spawn.x,forest.spawn.z));
     assert.ok(forest.objective.z<0);
     let min=Infinity;
-    for(let z=25;z>=-46.5;z-=.1){
-      const x=3.7*Math.sin((z-25)*.068)+2.2*Math.sin((z-25)*.132);
+    for(let z=25;z>=forest.landmarks.lower.z;z-=.1){
+      const x=forestPathX(z);
       min=Math.min(min,...forest.colliders.map(c=>Math.hypot(c.x-x,c.z-z)-c.radius));
     }
     assert.ok(min>.45,'Path must be wide enough for the player');

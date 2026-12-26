@@ -79,6 +79,19 @@ export function createLocalBodyVisibility(app,visual){
   return {setHidden,get hidden(){return hidden;},dispose(){setHidden(false);}};
 }
 
+/** Interpolate only a validated pair of ground positions. A segment between
+ * collision-resolved axis steps can cut a corner; keep a known safe endpoint
+ * when the interpolated position is not occupiable. Always sample actual
+ * terrain height instead of interpolating unrelated elevation levels. */
+export function interpolateGroundedPosition(previous,current,alpha,heightAt,canOccupy=()=>true){
+  const t=clamp(alpha,0,1);
+  let x=previous.x+(current.x-previous.x)*t,z=previous.z+(current.z-previous.z)*t;
+  if(!canOccupy(x,z)){x=current.x;z=current.z;}
+  const y=heightAt(x,z);
+  if(!Number.isFinite(y))throw Error('Invalid ground interpolation');
+  return {x,y,z};
+}
+
 /** Reusable first/third-person camera pair. The first-person default uses
  * native Pointer Lock where available, with drag and keyboard look fallback.
  * A view switch changes only camera presentation, not the kinematic actor. */
@@ -90,7 +103,7 @@ export function attachCharacterCamera(runtime,canvas,character,{
   const app=runtime.app,keyboard=app.keyboard,doc=canvas.ownerDocument;
   if(!keyboard)throw Error('Character camera requires a browser runtime');
   let view=initialView,yaw=0,eyePitch=-.04,orbitPitch=.32,zoom=distance;
-  let state={...spawn,vx:0,vz:0,heading:0,actualSpeed:0,motion:'idle'};
+  let state={...spawn,vx:0,vz:0,heading:0,actualSpeed:0,motion:'idle'},previousState=state;
   character.root.setPosition(state.x,state.y,state.z);
   const camera=new Entity('Sofia character camera');
   camera.addComponent('camera',{fov:70,nearClip:.07,farClip:180});
@@ -171,6 +184,7 @@ export function attachCharacterCamera(runtime,canvas,character,{
       yaw=wrapRadians(yaw+(Number(pressed(KEY_LEFT))-Number(pressed(KEY_RIGHT)))*1.7*dt);
       eyePitch=clamp(eyePitch+(Number(pressed(KEY_UP))-Number(pressed(KEY_DOWN)))*1.4*dt,-EYE_PITCH_LIMIT,EYE_PITCH_LIMIT);
     }
+    previousState=state;
     state=advanceCharacter(state,{
       strafe:focused?Number(pressed(KEY_D,...(!firstView?[KEY_RIGHT]:[])))-Number(pressed(KEY_A,...(!firstView?[KEY_LEFT]:[]))):0,
       forward:focused?Number(pressed(KEY_W,...(!firstView?[KEY_UP]:[])))-Number(pressed(KEY_S,...(!firstView?[KEY_DOWN]:[]))):0,
@@ -183,17 +197,22 @@ export function attachCharacterCamera(runtime,canvas,character,{
     character.root.setEulerAngles(0,firstView?yaw*180/Math.PI:state.heading,0);
     character.setMotion(state.motion);
   });
-  function updateCamera(dt){
+  function updateCamera(dt,alpha=1){
+    // Interpolate only between two consecutive validated fixed positions,
+    // sampling actual terrain height. Smooth on high refresh-rate displays;
+    // simulation remains fixed-tick and no movement is extrapolated.
+    const {x,y,z}=interpolateGroundedPosition(previousState,state,alpha,heightAt,canOccupy);
+    character.root.setPosition(x,y,z);
     if(view==='first'){
       body.setHidden(true);
-      target.set(state.x,state.y+eyeHeight,state.z);
+      target.set(x,y+eyeHeight,z);
       const direction=eyeDirection(yaw,eyePitch);
       camera.setPosition(target);
       camera.lookAt(target.x+direction.x,target.y+direction.y,target.z+direction.z);
       position.copy(target);first=false;
       return;
     }
-    target.set(state.x,state.y+focusHeight,state.z);
+    target.set(x,y+focusHeight,z);
     const horizontal=Math.cos(orbitPitch)*zoom;
     desired.set(target.x+Math.sin(yaw)*horizontal,target.y+Math.sin(orbitPitch)*zoom,target.z+Math.cos(yaw)*horizontal);
     desired.y=Math.max(desired.y,heightAt(desired.x,desired.z)+.45);
@@ -217,7 +236,7 @@ export function attachCharacterCamera(runtime,canvas,character,{
   }
   camera.camera.fov=view==='first'?70:52;camera.camera.nearClip=view==='first'?.07:.12;
   updateCamera(0);
-  const frame=runtime.onFrame(updateCamera);
+  const frame=runtime.onFrame((dt,clock)=>updateCamera(dt,clock.alpha));
   const dispose=()=>{
     if(disposed)return;disposed=true;releaseCapture();unlock();
     fixed();frame();body.dispose();camera.destroy();
