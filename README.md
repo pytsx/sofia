@@ -85,10 +85,7 @@ corrida nativo é ajustado à velocidade real; o Walk é usado na transição
 lenta. A Selva canônica é o recorte inicial de migração; os demais sete reinos ainda não estão implementados. O guia usa a geometria, rosto, capuz, túnica, halo e cajado originais
 da Travessia, convertidos offline com o rig Quaternius e cinco clipes.
 As feras mantêm a geometria original convertida e suas animações de
-repouso/caminhada/ataque no AnimComponent. Os braços de primeira pessoa nesta fatia mantêm a pose de guarda da revisão anterior,
-enquanto a recuperação das mãos e braçadeiras originais está em revisão visual.
-O corpo de terceira pessoa usa clipes de ataque, bloqueio e magia nativos;
-os eventos, efeitos e áudio permanecem ligados ao instante real das regras.
+repouso/caminhada/ataque no AnimComponent. Os braços de primeira pessoa usam o rig e as braçadeiras 3D originais do jogo, com os gestos originais gravados em clipes nativos e enquadramento separado para corrida. O corpo de terceira pessoa usa seus próprios clipes de ataque, bloqueio e magia; os eventos, efeitos e áudio permanecem ligados ao instante real das regras. Para comparação, o parâmetro ?arms=guard mantém a pose de guarda da revisão anterior.
 A ambientação usa céu cubemap derivado do panorama autoral, iluminação e
 chuva nativas, materiais PBR e água animada; os sons são os arquivos
 originais autorizados (tema, combate, efeitos e voz). F2 regula áudio.
@@ -101,6 +98,8 @@ do jogador; os testes headless verificam contratos, não qualidade visual.
 npm test
 npm run build
 ```
+
+O harness opcional de comparação de desempenho está descrito em [benchmark Selva](games/divina-comedia/docs/benchmark-selva.md). Nenhum FPS foi estimado sem executar no hardware alvo.
 
 Os testes exercitam uma descida e subida completas (mesma movimentação e
 colisão do jogo, passos fixos, sem teleporte), o AppBase/NullGraphicsDevice reais, a

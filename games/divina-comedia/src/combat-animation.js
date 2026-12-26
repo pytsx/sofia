@@ -5,7 +5,7 @@ export function createCombatAnimationPresenter(body,arms,{legacyArms=false,anima
   const characters=animateArms?[body,arms]:[body];
   for(const character of characters)
     for(const clip of slots)if(!(clip==='Guard'&&character===body)&&!character.clipNames.includes(clip))throw Error('Missing authored combat clip '+clip);
-  let action=null,guard=false,slot=null,guardTime=0,guardHeld=false,charging=false;
+  let action=null,guard=false,slot=null,guardTime=0,guardHeld=false,charging=false,locomotion='Idle';
   const play=(clip,seconds,blend=.06)=>{
     action={clip,left:seconds};
     for(const c of characters){
@@ -28,13 +28,16 @@ export function createCombatAnimationPresenter(body,arms,{legacyArms=false,anima
     // Block/parry effects already come from rule events, not a second swing.
   };
   const idle=(nextSlot,actualSpeed)=>{
-    if(nextSlot==='sword'){
+    if(nextSlot==='sword'){locomotion='Idle';
       // Native sword stance on stationary body; movement continues in normal
       // gait to avoid sliding at a different authored step cadence.
       if(actualSpeed<.12)body.setAction('SwordIdle',{loop:true,blend:.12});else body.clearAction();
       // Both arms use the actual animated sword-idle source.
       if(animateArms)arms.setAction('SwordIdle',{loop:true,blend:.12});
-    }else {body.clearAction();const pose=legacyArms&&actualSpeed>.12?(actualSpeed>5?'Run':'Walk'):'Idle';if(animateArms)arms.setAction(pose,{loop:true,blend:.12});}
+    }else {body.clearAction();// Native authored gait. Match the running viewmodel framing to its
+      // captured ~.115m higher pelvis instead of exposing its shoulder cut.
+      locomotion=legacyArms&&actualSpeed>.12?(actualSpeed>5?'Run':'Walk'):'Idle';
+      if(animateArms)arms.setAction(locomotion,{loop:true,blend:.12});}
   };
   function update(snapshot,dt,actualSpeed=0){
     if(!Number.isFinite(dt)||dt<0||dt>.25)throw RangeError('Invalid presentation step');
@@ -60,6 +63,6 @@ export function createCombatAnimationPresenter(body,arms,{legacyArms=false,anima
       if(legacyArms)arms.freezeAnimationAt(p.charge*arms.clipDuration('Guard'));}return;}
     idle(p.activeSlot,actualSpeed);
   }
-  function reset(){action=null;guard=false;guardHeld=false;guardTime=0;slot=null;charging=false;for(const c of characters)c.clearAction();}
-  return {event,update,reset,get poseOffset(){if(!animateArms)return undefined;if(legacyArms)return {x:0,y:-.12,z:.13};return slot==='sword'||guard||action?.clip==='SwordSlash'?{x:0,y:.30,z:-.42}:slot&&!charging&&!action?{x:0,y:.32,z:-.42}:undefined;}};
+  function reset(){action=null;guard=false;guardHeld=false;guardTime=0;slot=null;charging=false;locomotion='Idle';for(const c of characters)c.clearAction();}
+  return {event,update,reset,get poseOffset(){if(!animateArms)return undefined;if(legacyArms)return !action&&!guard&&!charging&&locomotion==='Run'?{x:0,y:-.22,z:.21}:{x:0,y:-.12,z:.13};return slot==='sword'||guard||action?.clip==='SwordSlash'?{x:0,y:.30,z:-.42}:slot&&!charging&&!action?{x:0,y:.32,z:-.42}:undefined;}};
 }

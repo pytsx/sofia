@@ -10,7 +10,7 @@ import {GlbContainerResource} from 'playcanvas/build/playcanvas/src/framework/pa
 
 const bodyHash='87cba330e9aae0841ee4886ee68955c7fe5a486df1b0686fab000353434485c3';
 const armsHash='5c6a1d266195b85c8e8930cd6a17cd3ebc70113e5a3d1f7f28cf9556a5d8148e';
-async function nativeContainer(app,file,expected){
+async function nativeContainer(app,file,expected,{skinned=true}={}){
   const bytes=await readFile(new URL('../public/assets/characters/'+file,import.meta.url));
   assert.equal(createHash('sha256').update(bytes).digest('hex'),expected);
   // NullGraphicsDevice cannot decode browser images. Supply native 1×1
@@ -22,7 +22,7 @@ async function nativeContainer(app,file,expected){
   }}};
   const input=bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
   const parsed=await new Promise((resolve,reject)=>GlbParser.parse(file,'',input,app.graphicsDevice,app.assets,options,[],(error,data)=>error?reject(error):resolve(data)));
-  assert.ok(parsed.animations.length>=3);assert.ok(parsed.skins.length>0);
+  if(skinned){assert.ok(parsed.animations.length>=3);assert.ok(parsed.skins.length>0);}
   const asset=new Asset(file,'container');app.assets.add(asset);
   asset.resource=new GlbContainerResource(parsed,asset,app.assets,GlbParser.createDefaultMaterial());asset.loaded=true;
   return asset;
@@ -187,4 +187,77 @@ test('native combat viewmodel has meaningful projected hand motion without modif
       if(!['SwordIdle','Idle'].includes(clip))assert.ok(samples.some((frame,i)=>i>0&&frame.some((p,h)=>Math.hypot(p[0]-samples[0][h][0],p[1]-samples[0][h][1])>10)),clip+' real motion');
     }
   }finally{runtime.dispose();}
+});
+
+test('original 65-bone Pilgrim eye rig has authentic open-handed poses and original metalwork, native clip durations and exact sword socket',async()=>{
+ const runtime=createHeadlessRuntime(),{app}=runtime;
+ try{
+  const asset=await nativeContainer(app,'legacy-player-arms.glb','21aa00303529f62da3fc64b75ecac1caf61e1b82ac9fdcd366ef3af08c14362b');
+  const body=instantiateAnimatedCharacter(app,await nativeContainer(app,'humanoid.glb',bodyHash),{clips:clipMap,speedByState});
+  const arms=instantiateAnimatedCharacter(app,asset,{forwardOffset:180,clips:{idle:'Idle',walk:'Walk',run:'Run'}});
+  const propAsset=await nativeContainer(app,'legacy/pilgrim-sword.glb','d6112f520793b5e8e42cd2917e701bbabfc8b633d91ee70867ac91148164c0b0',{skinned:false});
+  const prop=propAsset.resource.instantiateRenderEntity({castShadows:false});
+  const hand=arms.visual.findByName('hand_r');assert.ok(hand);hand.addChild(prop);prop.setLocalPosition(-.048,.094,.123);prop.setLocalEulerAngles(90,0,0);prop.setLocalScale(.88,.88,.88);
+  const worldCamera=new Entity('Original eye camera');worldCamera.addComponent('camera',{fov:70});app.root.addChild(worldCamera);
+  worldCamera.setPosition(0,1.67,0);
+  const viewmodel=attachFirstPersonViewmodel(runtime,worldCamera,arms);
+  const camera=viewmodel.camera.camera;camera.aspectRatioMode=ASPECT_MANUAL;camera.aspectRatio=1280/720;
+  const {createCombatAnimationPresenter}=await import('../src/combat-animation.js');
+  const combat=createCombatAnimationPresenter(body,arms,{legacyArms:true});
+  assert.ok(Math.abs(arms.clipDuration('SwordSlash')-.4)<1e-6);
+  assert.ok(body.clipDuration('SwordSlash')>1.5);
+  const state={mode:'play',player:{activeSlot:'fire',shield:false,charge:0}};
+  const inside=()=>{camera.onAppPrerender();return ['hand_l','hand_r'].some(name=>{const p=camera.worldToScreen(arms.visual.findByName(name).getPosition(),undefined,1280,720);return p.x>0&&p.x<1280&&p.y>0&&p.y<720&&p.z>0;});};
+  const tick=(n,speed=0)=>{let visible=0;for(let i=0;i<n;i++){body.setMotion(speed?'walk':'idle',speed);combat.update(state,1/60,speed);viewmodel.update({view:'first',actualSpeed:speed,yaw:0,dt:1/60,poseOffset:combat.poseOffset});app.update(1/60);if(inside())visible++;}return visible;};
+  runtime.start();prop.enabled=false;assert.ok(tick(45)>35);
+  assert.match(arms.animationState,/action:Idle/);
+  assert.ok(tick(20,7.35)>5);assert.match(arms.animationState,/action:Run/);assert.deepEqual(combat.poseOffset,{x:0,y:-.22,z:.21});
+  tick(15);
+  worldCamera.setEulerAngles(-40,65,0);camera.fov=56;
+  state.player.charge=.65;tick(4);assert.match(arms.animationState,/Guard/);assert.equal(arms.visual.anim.speed,0);
+  state.player.charge=0;combat.event({type:'cast',id:'fire'});assert.ok(tick(14)>5);assert.match(arms.animationState,/CastSweep/);
+  tick(12);assert.match(arms.animationState,/Idle/);
+  worldCamera.setEulerAngles(40,-50,0);camera.fov=68;
+  state.player.activeSlot='sword';combat.event({type:'slot'});prop.enabled=true;tick(20);
+  const old=prop.getPosition().clone();combat.event({type:'attack',id:'player',action:'sword',combo:0});
+  assert.ok(tick(12)>3);assert.match(arms.animationState,/SwordSlash/);assert.ok(prop.getPosition().distance(old)>.04);
+  assert.ok(Math.abs(arms.visual.anim.speed-1)<1e-6);assert.ok(body.visual.anim.speed>3);
+  tick(16);assert.match(arms.animationState,/SwordIdle/);
+  state.player.shield=true;assert.ok(tick(35)>10);assert.match(arms.animationState,/SwordBlock/);assert.equal(arms.visual.anim.speed,0);
+  state.player.shield=false;tick(15);assert.match(arms.animationState,/SwordIdle/);
+  body.dispose();runtime.dispose();propAsset.unload();
+ }finally{runtime.dispose();}
+});
+
+
+test('original eye rig keeps upper and forearm lengths through all authored native clip samples and angular extrema',async()=>{
+ const runtime=createHeadlessRuntime(),{app}=runtime;
+ try{
+  const asset=await nativeContainer(app,'legacy-player-arms.glb','21aa00303529f62da3fc64b75ecac1caf61e1b82ac9fdcd366ef3af08c14362b');
+  const arms=instantiateAnimatedCharacter(app,asset,{clips:{idle:'Idle',walk:'Walk',run:'Run'}});
+  runtime.start();
+  const point=(name,side)=>arms.visual.findByName(name+'_'+side).getPosition().clone();
+  const angle=(a,b)=>Math.acos(Math.max(-1,Math.min(1,a.dot(b)/(a.length()*b.length()))))*180/Math.PI;
+  const limits={elbow:[180,0],wrist:[180,0]};
+  for(const clip of arms.clipNames){
+    arms.setAction(clip,{speed:1,blend:0,restart:true});
+    const frames=Math.ceil(arms.clipDuration(clip)*60);
+    for(let i=0;i<=frames;i++){
+      app.update(1/60);
+      for(const side of ['l','r']){
+       const a=point('upperarm',side),b=point('lowerarm',side),c=point('hand',side),d=point('middle_01',side);
+       const upper=a.sub(b),lower=c.clone().sub(b),palm=d.sub(c);
+       assert.ok(Math.abs(upper.length()-.2511)<.001,clip+' original upper-arm length');
+       assert.ok(Math.abs(lower.length()-.2436)<.001,clip+' original forearm length');
+       const elbow=angle(upper,lower),wrist=angle(lower,palm);
+       assert.ok(elbow>45&&elbow<175,clip+' unexpected elbow hyperextension');
+       assert.ok(wrist<68,clip+' unexpected wrist bend');
+       limits.elbow=[Math.min(limits.elbow[0],elbow),Math.max(limits.elbow[1],elbow)];
+       limits.wrist=[Math.min(limits.wrist[0],wrist),Math.max(limits.wrist[1],wrist)];
+      }
+    }
+  }
+  console.log('Native authored joint extrema (degrees)',limits);
+  arms.dispose();
+ }finally{runtime.dispose();}
 });

@@ -1,0 +1,58 @@
+{
+  "sourceCommit": "f23870a9f83d2107ed4bb6ed3014bb8753ae3375",
+  "file": "legacy-player-arms.glb",
+  "sha256": "21aa00303529f62da3fc64b75ecac1caf61e1b82ac9fdcd366ef3af08c14362b",
+  "bytes": 3414076,
+  "bones": 65,
+  "meshes": 17,
+  "triangles": 9318,
+  "armTriangles": 4422,
+  "forward": "+Z",
+  "animations": [
+    {
+      "name": "Idle",
+      "duration": 2.5,
+      "tracks": 130
+    },
+    {
+      "name": "Walk",
+      "duration": 1.1,
+      "tracks": 130
+    },
+    {
+      "name": "Run",
+      "duration": 0.78,
+      "tracks": 130
+    },
+    {
+      "name": "SwordIdle",
+      "duration": 2.5,
+      "tracks": 130
+    },
+    {
+      "name": "SwordSlash",
+      "duration": 0.4,
+      "tracks": 130
+    },
+    {
+      "name": "SwordBlock",
+      "duration": 1.2,
+      "tracks": 130
+    },
+    {
+      "name": "Guard",
+      "duration": 1,
+      "tracks": 130
+    },
+    {
+      "name": "CastReach",
+      "duration": 0.46,
+      "tracks": 130
+    },
+    {
+      "name": "CastSweep",
+      "duration": 0.33,
+      "tracks": 130
+    }
+  ]
+}

@@ -67,3 +67,23 @@ test('native PlayCanvas scene retains map height, obstacle circles and actual ch
   console.log('canonical map native traversal fixed steps:',steps,'max Y step:',maxStep.toFixed(3));
  }finally{world.destroy();world.destroy();assert.equal(rt.app.root.children.length,0);rt.dispose();}
 });
+
+test('native map lights remain bounded to original nearest torch budget while anchors stay available',()=>{
+ for(const lowQuality of [false,true]){
+  const rt=createHeadlessRuntime(),world=buildLegacySelva(rt.app,{lowQuality});
+  try{
+   const root=rt.app.root.findByName('Selva Escura — Travessia 234890');
+   const lights=root.children.filter(e=>/^Tocha -?\d/.test(e.name)&&e.light);
+   assert.equal(world.sceneryTorches.length,lights.length);assert.ok(lights.length>=3);
+   for(const point of [world.spawn,world.legacy.exit]){
+    world.update(point);
+    const active=lights.filter(e=>e.enabled);
+    const nearest=[...lights].sort((a,b)=>{
+      const p=a.getPosition(),q=b.getPosition();
+      return (p.x-point.x)**2+(p.z-point.z)**2-((q.x-point.x)**2+(q.z-point.z)**2);
+    }).slice(0,lowQuality?2:3);
+    assert.equal(active.length,lowQuality?2:3);assert.ok(active.every(e=>nearest.includes(e)));
+   }
+  }finally{world.destroy();rt.dispose();}
+ }
+});

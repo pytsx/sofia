@@ -130,7 +130,7 @@ function floraMeshData(lod){
 }
 export function buildLegacySelva(app,{lowQuality=false}={}){
  const root=new pc.Entity('Selva Escura — Travessia 234890');app.root.addChild(root);
- const device=app.graphicsDevice,materials=[],meshes=[],buffers=[],assets=[],textureTasks=[],foliageCells=[];
+ const device=app.graphicsDevice,materials=[],meshes=[],buffers=[],assets=[],textureTasks=[],foliageCells=[],torchLights=[];
  const parityInfo=legacySelvaInfo;
  let disposed=false;
  const fogColor=rgb('#223e49'),scene=app.scene;
@@ -262,7 +262,7 @@ export function buildLegacySelva(app,{lowQuality=false}={}){
   for(const h of [1.54,1.94,2])queue('Cinta','rod',brass,x,y+h,z,h<1.7?.32:.465,.033,h<1.7?.32:.465);
   for(let j=0;j<8;j++){const a=j*Math.PI/4+o.spin,dx=Math.cos(a),dz=Math.sin(a);beam('Filigrana','cone',brass,[x+dx*.3,y+1.57,z+dz*.3],[x+dx*.54,y+2.17,z+dz*.54],.048);}
   queue('Brasa','cone',ember,x,y+2.24,z,.23,.53,.23,0,0,0,false);
-  const lamp=new pc.Entity('Tocha '+x.toFixed(2)+' '+z.toFixed(2));lamp.addComponent('light',{type:'omni',color:rgb('#ff6f1c'),intensity:6,range:8,castShadows:false});lamp.setPosition(x,y+2.34,z);root.addChild(lamp);
+  const lamp=new pc.Entity('Tocha '+x.toFixed(2)+' '+z.toFixed(2));lamp.addComponent('light',{type:'omni',color:rgb('#ff6f1c'),intensity:6,range:8,castShadows:false});lamp.setPosition(x,y+2.34,z);lamp.enabled=false;root.addChild(lamp);torchLights.push({lamp,x,y:y+2.34,z});
  }
  const markerLights=[],markerRunes=[],markerVisuals=[];
  const markerGlow=createSelvaMarkerGlow(device);
@@ -341,6 +341,14 @@ export function buildLegacySelva(app,{lowQuality=false}={}){
   const pos=camera?.getPosition?.()??camera;
   if(!pos||disposed)return;
   sky.setPosition(pos.x,pos.y??0,pos.z);
+  // Like the original Selva, enable only the closest native torch lights.
+  // All visual flames remain on their authored anchors; distant torches
+  // never allocate a new light or compete inside the clustered-light grid.
+  const nearest=new Set([...torchLights].sort((a,b)=>
+    (a.x-pos.x)**2+(a.z-pos.z)**2-((b.x-pos.x)**2+(b.z-pos.z)**2)
+  ).slice(0,lowQuality?2:3).map(t=>t.lamp));
+  for(const {lamp} of torchLights){const active=nearest.has(lamp);if(lamp.enabled!==active)lamp.enabled=active;}
+
   // The native visible rune follows the same authored bob/spin/pulse from
   // Travessia, and a depth-tested additive quad faces the actual camera.
   const time=Number.isFinite(climate?.time)&&climate.time>=0?climate.time:0;
@@ -365,7 +373,7 @@ export function buildLegacySelva(app,{lowQuality=false}={}){
  update(parityInfo.start);
  return {
   spawn:parityInfo.start,bounds:parityInfo.bounds,heightAt:legacySelvaHeight,bankAt:legacySelvaBank,depthAt:legacySelvaDepth,colliders:Object.freeze(colliders.slice()),
-  objective:parityInfo.items[0],legacy:parityInfo,fogColor,ready:Promise.all([Promise.all(textureTasks),surface.ready]).then(([base,details])=>[...base,...details]),update,updateSurface:surface.update,
+  objective:parityInfo.items[0],legacy:parityInfo,fogColor,sceneryTorches:Object.freeze(torchLights.map(({x,y,z})=>Object.freeze({x,y,z}))),ready:Promise.all([Promise.all(textureTasks),surface.ready]).then(([base,details])=>[...base,...details]),update,updateSurface:surface.update,
   setFarol(id,on){if(!Number.isInteger(id)||!markerRunes[id])return false;markerRunes[id].material=on?fire:inactive;markerLights[id].enabled=Boolean(on);return true;},
   setStarTaken(on){starNode.enabled=!on;},
   diagnostics:{terrainVertices:heights.length,terrainTriangles:2*N*N,sceneryCount:snapshot.scenery.length,foliageCells:foliageCells.length,floraCounts:parityInfo.floraCounts,surface:surface.diagnostics},

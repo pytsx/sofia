@@ -38,7 +38,7 @@ try{
   const diagnostics=import.meta.env.DEV || params.has('diagnostics');
   if(!prototype){
     const {startSelvaRuntime}=await import('./selva-runtime.js');
-    await startSelvaRuntime({runtime,canvas,forest,character,characterFile,status,diagnostics,lowQuality});
+    await startSelvaRuntime({runtime,canvas,forest,character,characterFile,status,diagnostics,lowQuality,legacyArms:params.get('arms')!=='guard'});
     runtime.start();
   }else{
   const {initialJourney,journeyView,inspectLandmark}=await import('./progression.js');

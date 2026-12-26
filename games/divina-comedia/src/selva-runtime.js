@@ -14,7 +14,7 @@ import {createSelvaVfx} from './selva-vfx.js';
 
 /** Native host composition. Simulation owns rules, player controller owns
  * actual movement and terrain contact, UI consumes only observed state. */
-export async function startSelvaRuntime({runtime,canvas,forest,character,characterFile,status,diagnostics,lowQuality=false}){
+export async function startSelvaRuntime({runtime,canvas,forest,character,characterFile,status,diagnostics,lowQuality=false,legacyArms=true}){
   const app=runtime.app,ports=createLegacyWorldPorts(forest),legacy=forest.legacy;
   const newGame=initial=>createSelvaGame({legacy,...ports,initial});
   let game=newGame(),snapshot=game.snapshot(),ui,input,frameCount=0;
@@ -26,13 +26,13 @@ export async function startSelvaRuntime({runtime,canvas,forest,character,charact
   }
   const litState=new Map();let starState;
   status.textContent='Preparando as sombras da Selva…';
-  const arms=await loadAnimatedCharacter(app,characterFile('first-person-arms.glb'),{
-    name:'Viajante — braços nativos',scale:1,forwardOffset:180,clips:{idle:'Guard',walk:'Guard',run:'Guard'}
+  const arms=await loadAnimatedCharacter(app,characterFile(legacyArms?'legacy-player-arms.glb':'first-person-arms.glb'),{
+    name:'Viajante — braços nativos',scale:1,forwardOffset:180,clips:legacyArms?{idle:'Idle',walk:'Walk',run:'Run'}:{idle:'Guard',walk:'Guard',run:'Guard'}
   });
-  const combat=createCombatAnimationPresenter(character,arms,{animateArms:false});
+  const combat=createCombatAnimationPresenter(character,arms,{legacyArms,animateArms:legacyArms});
   const visuals=await createLegacyVisuals(app,file=>characterFile('legacy/'+file));
   runtime.defer(visuals.dispose);
-  const worldSword=visuals.attachSword(character),viewSword=visuals.attachSword(arms);
+  const worldSword=visuals.attachSword(character),viewSword=visuals.attachSword(arms,{legacyGrip:legacyArms});
   // Attach before camera hides world meshes and assigns the viewmodel layer.
   const controller=attachCharacterCamera(runtime,canvas,character,{
     spawn:forest.spawn,heightAt:ports.heightAt,canOccupy:ports.canOccupy,eyeHeight:1.67,
@@ -59,9 +59,7 @@ export async function startSelvaRuntime({runtime,canvas,forest,character,charact
     catch(fallbackError){console.warn('Sofia: retained original night material because the local cubemap could not initialize.');}
   }
   if(atmosphere){controller.camera.camera.farClip=310;runtime.defer(atmosphere.dispose);}
-  const sceneryTorches=app.root.findComponents('light').filter(c=>/^Tocha -?\d/.test(c.entity.name)).map(c=>{
-    const p=c.entity.getPosition();return {x:p.x,y:p.y,z:p.z};
-  });
+  const sceneryTorches=forest.sceneryTorches??[];
   const vfx=createSelvaVfx(app,{worldPalm:character.visual.findByName('hand_l'),
     viewPalm:arms.visual.findByName('hand_l'),viewLayerId:viewmodel.layer.id,worldCamera:controller.camera,
     viewCamera:viewmodel.camera,lowQuality,sceneryTorches});
@@ -193,7 +191,7 @@ export async function startSelvaRuntime({runtime,canvas,forest,character,charact
       Object.assign(canvas.dataset,{x:state.x.toFixed(3),y:state.y.toFixed(3),z:state.z.toFixed(3),motion:character.animationState,
         animationTime:String(character.animationTime),orbit:controller.heading.toFixed(3),pitch:controller.pitch.toFixed(3),
         locked:String(controller.locked),bodyHidden:String(controller.bodyHidden),cameraY:controller.camera.getPosition().y.toFixed(3),
-        speed:state.actualSpeed.toFixed(3),armsVisible:String(viewmodel.visible),frames:String(frameCount),mode:snapshot.mode,
+        speed:state.actualSpeed.toFixed(3),armsVisible:String(viewmodel.visible),armModel:legacyArms?'original':'guard',frames:String(frameCount),mode:snapshot.mode,
         farois:String(snapshot.torches.filter(t=>t.lit).length),enemies:String(snapshot.enemies.length),activeSlot:snapshot.player.activeSlot,
         hp:String(snapshot.player.hp),mana:String(snapshot.player.mana),energy:String(snapshot.player.energy),nativeFPS:String(m.fps??''),frameMs:String(m.frameMs??''),drawCalls:String(m.drawCalls??''),primitives:String(m.primitives??''),trackedVideoMemoryBytes:String(m.trackedVideoMemoryBytes??''),cpuUpdateMs:String(m.cpuUpdateMs??''),cpuRenderMs:String(m.cpuRenderMs??''),backend:runtime.backend,gameTime:String(snapshot.time),atmosphere:String(Boolean(atmosphere)),rain:String(atmosphere?.state.rain??0)});
     }
