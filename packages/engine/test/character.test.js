@@ -58,3 +58,30 @@ test('same speed diagonally and bounded sprint sweeps against a thin wall',()=>{
   assert.ok(stopped.z>=-.2,'Sprint cannot tunnel through the obstacle');
   assert.equal(stopped.vz,0);
 });
+
+test('grounded jump follows original launch/gravity and lands without a second mid-air jump',()=>{
+  let state=start();
+  state=advanceCharacter(state,{strafe:0,forward:0,jump:true},0,1/60);
+  assert.equal(state.grounded,false);assert.ok(state.y>.09&&state.vy<5.9);
+  const first=state.vy;
+  state=advanceCharacter(state,{strafe:0,forward:0,jump:true},0,1/60);
+  assert.ok(state.vy<first,'Second jump input in air does not relaunch');
+  let peak=state.y,ticks=2;
+  while(!state.grounded&&ticks++<100){
+    state=advanceCharacter(state,{strafe:0,forward:0},0,1/60);
+    peak=Math.max(peak,state.y);
+  }
+  assert.equal(state.grounded,true);assert.equal(state.y,0);assert.equal(state.vy,0);
+  assert.ok(Math.abs(peak-(5.9**2)/(2*16))<.03);
+});
+test('dash uses explicit authorized velocity and terrain collision, without residual 23m/s inertia',()=>{
+  let state=start();
+  state=advanceCharacter(state,{strafe:0,forward:0},0,1/60,{overrideVelocity:{x:0,z:-23}});
+  assert.ok(Math.abs(state.z+23/60)<1e-6);assert.equal(state.vz,0);
+  const after=advanceCharacter(state,{strafe:0,forward:0},0,1/60);
+  assert.equal(after.z,state.z);
+  const wall=advanceCharacter(start(),{strafe:0,forward:0},0,.1,{
+    overrideVelocity:{x:0,z:-23},canOccupy:(_x,z)=>!(z<-.2&&z>-.35)
+  });
+  assert.ok(wall.z>=-.2);
+});

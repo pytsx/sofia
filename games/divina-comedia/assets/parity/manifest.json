@@ -1,0 +1,66 @@
+{
+  "source": {
+    "repo": "https://github.com/pytsx/Travessia",
+    "commit": "f23870a9f83d2107ed4bb6ed3014bb8753ae3375",
+    "tree": "93ac049d7f614efd02f914067018a72319b0cbe2"
+  },
+  "seed": 234890,
+  "sourceHashes": {
+    "forest_ground_04.webp": "b52218db01fdf9ed543d27da7fe4a0d07570ff90aa45ba7d918c3efd7229ec27",
+    "rocky_terrain_02.webp": "2491eb76572d3aad59c16a380376a79f20933cd8f54ad323a8d0e70799bc98c8",
+    "mossy_rock.webp": "6e95a8dfb47d141896059cbc8c1d3b952c3303adabdd5f996f7acb1290127c67",
+    "flora.gz": "2b96eb67771de1352b88029057d661ed188cf322d91f913a4503f52daceaba5f"
+  },
+  "files": [
+    {
+      "file": "forest_ground_04.webp",
+      "size": 160444,
+      "sha256": "b52218db01fdf9ed543d27da7fe4a0d07570ff90aa45ba7d918c3efd7229ec27"
+    },
+    {
+      "file": "rocky_terrain_02.webp",
+      "size": 78536,
+      "sha256": "2491eb76572d3aad59c16a380376a79f20933cd8f54ad323a8d0e70799bc98c8"
+    },
+    {
+      "file": "mossy_rock.webp",
+      "size": 160630,
+      "sha256": "6e95a8dfb47d141896059cbc8c1d3b952c3303adabdd5f996f7acb1290127c67"
+    },
+    {
+      "file": "flora-wood.webp",
+      "size": 57204,
+      "sha256": "5dea18ed9f55ee991a09706491e68040bc9d7fc2ac9320bdc2797c54d66a3509"
+    },
+    {
+      "file": "flora-stone.webp",
+      "size": 34068,
+      "sha256": "6883b4de3956a493326feaf0bc737021f54d5dfb92b129b760fc2fcc97947995"
+    },
+    {
+      "file": "flora-bush.webp",
+      "size": 18518,
+      "sha256": "df670c9a7cffa6d25f21eec90a25285daf38c5c1c1f5e75c103843e1b4fd7c6e"
+    },
+    {
+      "file": "flora-grass.webp",
+      "size": 37528,
+      "sha256": "34e6cda8517bc1c2a2331cebb94e255fb6c5f32c87cc3bed5d7a993494f0faa5"
+    },
+    {
+      "file": "flora-leaf.webp",
+      "size": 96660,
+      "sha256": "c60cc20a17bd3a8705a83eb0d18b2879eed92c7e3bdb009c1cb49058649973fa"
+    },
+    {
+      "file": "flora-geometry.json",
+      "size": 666705,
+      "sha256": "d8f6184a5078c944bbddfb9ec6f9be965a725a76496748e62026734ce1d4c476"
+    },
+    {
+      "file": "selva-layout.json",
+      "size": 2281555,
+      "sha256": "3a2ed21d5eda2203cec553faa72bf59815e19a97c2bed05d4cec7ea5feb3140d"
+    }
+  ]
+}

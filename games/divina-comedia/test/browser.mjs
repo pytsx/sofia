@@ -5,7 +5,7 @@ import {resolve,sep,extname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright-core';
 const dist=fileURLToPath(new URL('../dist/',import.meta.url)),root=resolve(dist);
-const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css','.glb':'model/gltf-binary','.jpg':'image/jpeg','.png':'image/png','.json':'application/json','.txt':'text/plain'};
+const mime={'.html':'text/html','.js':'application/javascript','.css':'text/css','.glb':'model/gltf-binary','.jpg':'image/jpeg','.png':'image/png','.webp':'image/webp','.json':'application/json','.txt':'text/plain'};
 const server=createServer(async(req,res)=>{
   try{
     const url=new URL(req.url,'http://127.0.0.1');
@@ -27,7 +27,7 @@ try{
     if(new URL(route.request().url()).origin!==origin){remote.push(new URL(route.request().url()).origin);return route.abort();}
     return route.continue();
   });
-  await page.goto(origin+'/?backend=webgl2&diagnostics=1');
+  await page.goto(origin+'/?backend=webgl2&diagnostics=1&world=layered');
   const canvas=page.locator('#scene');
   await canvas.locator('xpath=self::*[@data-ready="true"]').waitFor({timeout:60000});
   await page.waitForFunction(()=>Number(document.querySelector('#scene').dataset.frames)>20);

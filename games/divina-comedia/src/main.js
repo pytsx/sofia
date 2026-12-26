@@ -2,6 +2,7 @@ import './style.css';
 import { createRuntime,loadAnimatedCharacter,attachCharacterCamera,attachFirstPersonViewmodel } from '@sofia/engine';
 import {KEY_E,TONEMAP_ACES,Color} from '@sofia/engine/playcanvas';
 import { buildForest } from './forest.js';
+import { buildLegacySelva } from './legacy-selva.js';
 import { initialJourney,journeyView,inspectLandmark } from './progression.js';
 
 const canvas=document.querySelector('#scene');
@@ -21,8 +22,9 @@ try{
   const lowQuality=params.get('quality')==='low';
   runtime=await createRuntime(canvas,{backend,maxPixelRatio:lowQuality?1:1.5});
   const app=runtime.app;
-  const forest=buildForest(app);
-  if(lowQuality)app.root.findByName('Luar entre copas').light.shadowResolution=1024;
+  const prototype=params.get('world')==='layered';
+  const forest=prototype?buildForest(app):buildLegacySelva(app,{lowQuality});
+  if(prototype&&lowQuality)app.root.findByName('Luar entre copas').light.shadowResolution=1024;
   if(forest.destroy)runtime.defer(forest.destroy);
   const textures=await forest.ready;
   if(Array.isArray(textures)&&textures.some(loaded=>!loaded))throw Error('Forest texture load failed');
@@ -39,8 +41,8 @@ try{
   const {spawn,bounds,heightAt}=forest;
   const canOccupy=(x,z)=>x>=bounds.minX+.3&&x<=bounds.maxX-.3&&z>=bounds.minZ+.3&&z<=bounds.maxZ-.3&&
     !(forest.colliders??[]).some(o=>(x-o.x)**2+(z-o.z)**2<(o.radius+.28)**2);
-  const controller=attachCharacterCamera(runtime,canvas,character,{spawn,heightAt,canOccupy});
-  controller.camera.camera.clearColor=new Color(.105,.155,.17);
+  const controller=attachCharacterCamera(runtime,canvas,character,{spawn,heightAt,canOccupy,allowJump:!prototype});
+  controller.camera.camera.clearColor=forest.fogColor??new Color(.105,.155,.17);
   controller.camera.camera.toneMapping=TONEMAP_ACES;
   const firstPersonArms=await loadAnimatedCharacter(app,characterFile('first-person-arms.glb'),{
     name:'Viajante — braços nativos',scale:1,forwardOffset:180,
@@ -51,10 +53,17 @@ try{
   let journey=initialJourney(),frameCount=0,lastView='',messageUntil=0;
   const diagnostics=import.meta.env.DEV || params.has('diagnostics');
   const landmarks=forest.landmarks;
-  if(!landmarks?.entrance||!landmarks?.lower)throw Error('Continuous world landmarks required');
+  if(prototype&&(!landmarks?.entrance||!landmarks?.lower))throw Error('Continuous world landmarks required');
+  if(!prototype){
+    objectiveTitle.textContent='Exploração do mapa original';
+    distanceLabel.textContent='Selva Escura · Travessia · seed 234890. Missão e combate ainda não integrados.';
+    interactLabel.hidden=true;
+  }
   const update=runtime.onFrame(dt=>{
     const state=controller.state;
     viewmodel.update({view:controller.view,actualSpeed:state.actualSpeed,yaw:controller.heading,dt});
+    forest.update?.(controller.camera);
+    if(prototype){
     let view=journeyView(journey,landmarks,state);
     if(view.nearby&&app.keyboard.wasPressed(KEY_E)){
       const result=inspectLandmark(journey,landmarks,state);
@@ -65,6 +74,7 @@ try{
     objectiveTitle.textContent=view.title;
     distanceLabel.textContent=view.completed?'Explore ou retorne à floresta.':Math.ceil(view.distance)+' m até o próximo vestígio';
     interactLabel.hidden=!view.nearby;
+    }
     const currentView=controller.view+(controller.locked?':locked':'');
     if(currentView!==lastView){
       lastView=currentView;
@@ -89,6 +99,7 @@ try{
   });
   runtime.defer(update);
   status.textContent='SOFIA 0.1 · '+runtime.backend.toUpperCase();
+  canvas.dataset.world=prototype?'layered':'legacy-selva';
   canvas.dataset.ready='true';
   runtime.start();
   canvas.focus({preventScroll:true});

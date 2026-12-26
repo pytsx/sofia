@@ -1,7 +1,7 @@
 # Sofia — engine de jogos
 
 Sofia é uma nova engine de alto nível em JavaScript, construída do zero sobre
-**PlayCanvas 2.25.0**, sem código legado da Travessia. A base madura cuida de
+**PlayCanvas 2.25.0**, com runtime próprio, sem reutilizar o renderer da Travessia. A base madura cuida de
 renderização, materiais, luzes, sombras, entidades, skinning e animação; Sofia
 introduz uma composição própria para o ciclo de vida, simulação e controle de
 jogos. O primeiro e único projeto demonstrador é **A Divina Comédia — Selva
@@ -32,7 +32,10 @@ CDN em runtime nem CI. Para o bundle local: `npm run build`, depois
 | Setas ou arrastar | Alternativa de olhar sem captura do mouse |
 | V | Alternar primeira / terceira pessoa, preservando direção |
 | Roda do mouse (terceira pessoa) | Zoom |
-| E, perto da ruína | Examinar o objetivo |
+| Espaço | Saltar (mapa original) |
+| E, perto da ruína | Examinar o objetivo (somente protótipo `?world=layered`) |
+
+O mapa padrão agora é o mapa original Selva Escura da Travessia (seed 234890), convertido para cena nativa PlayCanvas. Neste checkpoint é explorável; as missões, combate, inimigos e interface equivalentes ainda estão em integração. A viagem protótipo com ruína e descida física continua acessível em `?world=layered`.
 
 O modo normal tenta WebGPU via PlayCanvas e usa WebGL 2 como alternativa.
 Se houver problema com o driver, adicione `?backend=webgl2` ao endereço.
@@ -50,7 +53,7 @@ reduzidos; mesma cena). Combine com `&backend=webgl2`, se necessário.
   a implementação do renderer, sistema de materiais, rig ou animação.
 - `package-lock.json` — versões reproduzíveis: PlayCanvas 2.25.0, Vite 8.4.6.
 
-A **Selva Escura** e o **Limiar da Descida** formam um único mapa físico: a caminhada
+No protótipo alternativo (`?world=layered`), a **Selva Escura** e o **Limiar da Descida** formam um único mapa físico: a caminhada
 passa pelas ruínas, desce uma passagem de pedra até o piso inferior (mais de 10 m
 abaixo) e permite voltar pelo mesmo caminho. Não há portal, teleporte, tela de
 carregamento ou combate obrigatório. Examinar com E só muda a narrativa.

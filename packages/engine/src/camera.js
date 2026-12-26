@@ -1,4 +1,4 @@
-import {Entity,KEY_W,KEY_A,KEY_S,KEY_D,KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT,KEY_SHIFT,Vec3} from 'playcanvas';
+import {Entity,KEY_W,KEY_A,KEY_S,KEY_D,KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT,KEY_SHIFT,KEY_T,KEY_Z,Vec3} from 'playcanvas';
 import {advanceCharacter,responsiveMovement} from './character.js';
 
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
@@ -87,8 +87,10 @@ export function interpolateGroundedPosition(previous,current,alpha,heightAt,canO
   const t=clamp(alpha,0,1);
   let x=previous.x+(current.x-previous.x)*t,z=previous.z+(current.z-previous.z)*t;
   if(!canOccupy(x,z)){x=current.x;z=current.z;}
-  const y=heightAt(x,z);
-  if(!Number.isFinite(y))throw Error('Invalid ground interpolation');
+  const ground=heightAt(x,z);
+  if(!Number.isFinite(ground))throw Error('Invalid ground interpolation');
+  const y=previous.grounded===false||current.grounded===false?
+    Math.max(ground,previous.y+(current.y-previous.y)*t):ground;
   return {x,y,z};
 }
 
@@ -97,13 +99,16 @@ export function interpolateGroundedPosition(previous,current,alpha,heightAt,canO
  * A view switch changes only camera presentation, not the kinematic actor. */
 export function attachCharacterCamera(runtime,canvas,character,{
   spawn,heightAt=()=>0,canOccupy=()=>true,eyeHeight=1.64,focusHeight=1.35,distance=4.8,
-  walkSpeed=responsiveMovement.walkSpeed,runSpeed=responsiveMovement.runSpeed,initialView='first'
+  walkSpeed=responsiveMovement.walkSpeed,runSpeed=responsiveMovement.runSpeed,initialView='first',
+  lockInThird=false,scrollZoom=true,allowJump=false,movementPolicy=()=>({})
 }){
   if(!['first','third'].includes(initialView))throw new TypeError('Invalid view mode');
   const app=runtime.app,keyboard=app.keyboard,doc=canvas.ownerDocument;
   if(!keyboard)throw Error('Character camera requires a browser runtime');
   let view=initialView,yaw=0,eyePitch=-.04,orbitPitch=.32,zoom=distance;
-  let state={...spawn,vx:0,vz:0,heading:0,actualSpeed:0,motion:'idle'},previousState=state;
+  let state={...spawn,vx:0,vz:0,vy:0,grounded:true,heading:0,actualSpeed:0,motion:'idle'},previousState=state;
+  let inputEnabled=true,jumpQueued=false,dashDirection=null;
+  let input={strafe:0,forward:0,run:false,walk:false,aim:false};
   character.root.setPosition(state.x,state.y,state.z);
   const camera=new Entity('Sofia character camera');
   camera.addComponent('camera',{fov:70,nearClip:.07,farClip:180});
@@ -126,7 +131,7 @@ export function attachCharacterCamera(runtime,canvas,character,{
   const setView=next=>{
     if(!['first','third'].includes(next)||next===view)return;
     releaseCapture();
-    if(next==='third')unlock();
+    if(next==='third'&&!lockInThird)unlock();
     view=next;first=true;
     body.setHidden(view==='first');
     camera.camera.fov=view==='first'?70:52;
@@ -134,18 +139,21 @@ export function attachCharacterCamera(runtime,canvas,character,{
     updateCamera(0);
   };
   const requestLock=()=>{
-    if(view!=='first'||isLocked()||typeof canvas.requestPointerLock!=='function')return;
-    // Must be called directly from a genuine user event. Browsers return
-    // either Promise or void; denial leaves the explicit drag/keyboard fallback.
-    try{canvas.requestPointerLock()?.catch(()=>{});}catch{}
+    if(!inputEnabled||view!=='first'&&!lockInThird||isLocked()||typeof canvas.requestPointerLock!=='function')return;
+    // Actual user gesture only. Try raw motion; unsupported browsers keep
+    // normal pointer lock or the existing keyboard/drag fallback.
+    const fallback=()=>{try{canvas.requestPointerLock()?.catch(()=>{});}catch{}};
+    try{canvas.requestPointerLock({unadjustedMovement:true})?.catch(error=>{
+      if(error?.name==='NotSupportedError'||error instanceof TypeError)fallback();
+    });}catch(error){if(error?.name==='NotSupportedError'||error instanceof TypeError)fallback();}
   };
   const down=event=>{
-    if(activePointer!==null||event.button!==0||isLocked())return;
+    if(!inputEnabled||activePointer!==null||event.button!==0||isLocked())return;
     activePointer=event.pointerId;lastX=event.clientX;lastY=event.clientY;dragged=false;
     canvas.setPointerCapture(event.pointerId);canvas.focus({preventScroll:true});
   };
   const move=event=>{
-    if(event.pointerId!==activePointer||isLocked())return;
+    if(!inputEnabled||event.pointerId!==activePointer||isLocked())return;
     const dx=event.clientX-lastX,dy=event.clientY-lastY;
     if(Math.abs(dx)+Math.abs(dy)>0){dragged=true;look(dx,dy);}
     lastX=event.clientX;lastY=event.clientY;
@@ -156,15 +164,23 @@ export function attachCharacterCamera(runtime,canvas,character,{
     releaseCapture();
     if(shouldLock)requestLock();
   };
-  const lockedMove=event=>{if(isLocked()&&view==='first')look(event.movementX,event.movementY);};
+  const lockedMove=event=>{
+    if(!inputEnabled||!isLocked()||view!=='first'&&!lockInThird)return;
+    // Ignore isolated pointer warps during focus/lock changes.
+    const dx=Math.abs(event.movementX)<=640?event.movementX:0;
+    const dy=Math.abs(event.movementY)<=640?event.movementY:0;
+    look(dx,dy);
+  };
   const lockChange=()=>{if(isLocked())releaseCapture();};
   const wheel=event=>{
-    if(view!=='third')return;
+    if(!inputEnabled||view!=='third'||!scrollZoom)return;
     event.preventDefault();zoom=clamp(zoom+Math.sign(event.deltaY)*.3,3.2,8);
   };
   const keyDown=event=>{
     if(event.altKey||event.ctrlKey||event.metaKey||event.repeat)return;
-    if(event.code==='KeyV'){event.preventDefault();setView(view==='first'?'third':'first');}
+    if(!inputEnabled)return;
+    if(event.code==='Space'&&allowJump){event.preventDefault();jumpQueued=true;}
+    else if(event.code==='KeyV'){event.preventDefault();setView(view==='first'?'third':'first');}
     else if(event.code==='Escape'){releaseCapture();unlock();}
   };
   canvas.addEventListener('pointerdown',down);
@@ -178,18 +194,32 @@ export function attachCharacterCamera(runtime,canvas,character,{
   doc.addEventListener('pointerlockchange',lockChange);
   const pressed=(...keys)=>keys.some(key=>keyboard.isPressed(key));
   const fixed=runtime.onFixed(dt=>{
-    const focused=doc.activeElement===canvas||isLocked();
+    const focused=inputEnabled&&(doc.activeElement===canvas||isLocked());
     const firstView=view==='first';
-    if(focused&&firstView){
+    if(focused&&(firstView||lockInThird)){
       yaw=wrapRadians(yaw+(Number(pressed(KEY_LEFT))-Number(pressed(KEY_RIGHT)))*1.7*dt);
       eyePitch=clamp(eyePitch+(Number(pressed(KEY_UP))-Number(pressed(KEY_DOWN)))*1.4*dt,-EYE_PITCH_LIMIT,EYE_PITCH_LIMIT);
     }
+    input={
+      strafe:focused?Number(pressed(KEY_D,...(!firstView&&!lockInThird?[KEY_RIGHT]:[])))-Number(pressed(KEY_A,...(!firstView&&!lockInThird?[KEY_LEFT]:[]))):0,
+      forward:focused?Number(pressed(KEY_W,...(!firstView&&!lockInThird?[KEY_UP]:[])))-Number(pressed(KEY_S,...(!firstView&&!lockInThird?[KEY_DOWN]:[]))):0,
+      run:focused&&pressed(KEY_SHIFT),walk:focused&&pressed(KEY_T),aim:focused&&pressed(KEY_Z)
+    };
+    if(!inputEnabled)return;
+    const policy=movementPolicy(input)??{};
+    const dashSpeed=focused&&Number.isFinite(policy.dashSpeed)?Math.max(0,Math.min(30,policy.dashSpeed)):0;
+    if(dashSpeed&&!dashDirection){
+      const magnitude=Math.hypot(state.vx,state.vz);
+      dashDirection=magnitude>.5?{x:state.vx/magnitude,z:state.vz/magnitude}:{x:-Math.sin(yaw),z:-Math.cos(yaw)};
+    }
+    if(!dashSpeed)dashDirection=null;
     previousState=state;
     state=advanceCharacter(state,{
-      strafe:focused?Number(pressed(KEY_D,...(!firstView?[KEY_RIGHT]:[])))-Number(pressed(KEY_A,...(!firstView?[KEY_LEFT]:[]))):0,
-      forward:focused?Number(pressed(KEY_W,...(!firstView?[KEY_UP]:[])))-Number(pressed(KEY_S,...(!firstView?[KEY_DOWN]:[]))):0,
-      run:focused&&pressed(KEY_SHIFT)
-    },yaw,dt,{heightAt,canOccupy,walkSpeed,runSpeed});
+      ...input,run:input.run&&policy.allowSprint!==false,jump:focused&&jumpQueued
+    },yaw,dt,{heightAt,canOccupy,walkSpeed,runSpeed,
+      speedMultiplier:Number.isFinite(policy.speedMultiplier)?policy.speedMultiplier:1,
+      overrideVelocity:dashDirection?{x:dashDirection.x*dashSpeed,z:dashDirection.z*dashSpeed}:null});
+    jumpQueued=false;
     character.root.setPosition(state.x,state.y,state.z);
     // First-person body follows the view, not the strafing/backwards direction.
     // Native authored walking clips remain used, and view-independent rig pose
@@ -237,6 +267,23 @@ export function attachCharacterCamera(runtime,canvas,character,{
   camera.camera.fov=view==='first'?70:52;camera.camera.nearClip=view==='first'?.07:.12;
   updateCamera(0);
   const frame=runtime.onFrame((dt,clock)=>updateCamera(dt,clock.alpha));
+  const setInputEnabled=next=>{
+    inputEnabled=Boolean(next);
+    if(!inputEnabled){
+      releaseCapture();unlock();jumpQueued=false;dashDirection=null;
+      input={strafe:0,forward:0,run:false,walk:false,aim:false};
+      state={...state,vx:0,vz:0,actualSpeed:0,motion:'idle'};previousState=state;
+      character.setMotion('idle',0);
+    }
+  };
+  const resetPosition=(next,heading=0)=>{
+    if(![next.x,next.z,heading].every(Number.isFinite))throw new TypeError('Invalid checkpoint position');
+    const y=heightAt(next.x,next.z);
+    if(!Number.isFinite(y)||!canOccupy(next.x,next.z))throw Error('Checkpoint is not occupiable');
+    state={x:next.x,y,z:next.z,vx:0,vz:0,vy:0,grounded:true,heading:heading*180/Math.PI,actualSpeed:0,motion:'idle'};
+    previousState=state;yaw=wrapRadians(heading);eyePitch=-.04;jumpQueued=false;dashDirection=null;first=true;
+    character.root.setPosition(state.x,state.y,state.z);character.setMotion('idle',0);updateCamera(0);
+  };
   const dispose=()=>{
     if(disposed)return;disposed=true;releaseCapture();unlock();
     fixed();frame();body.dispose();camera.destroy();
@@ -247,7 +294,7 @@ export function attachCharacterCamera(runtime,canvas,character,{
     doc.removeEventListener('pointerlockchange',lockChange);
   };
   runtime.defer(dispose);
-  return {camera,setView,get view(){return view;},get locked(){return isLocked();},get state(){return {...state};},
+  return {camera,setView,setInputEnabled,resetPosition,get input(){return {...input};},get view(){return view;},get locked(){return isLocked();},get state(){return {...state};},
     get heading(){return yaw;},get pitch(){return view==='first'?eyePitch:orbitPitch;},get bodyHidden(){return body.hidden;},dispose};
 }
 
