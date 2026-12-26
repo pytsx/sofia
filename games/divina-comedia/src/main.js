@@ -20,7 +20,14 @@ try{
   runtime=await createRuntime(canvas,{backend,maxPixelRatio:lowQuality?1:1.5});
   const app=runtime.app;
   const prototype=params.get('world')==='layered';
-  const forest=prototype?(await import('./forest.js')).buildForest(app):(await import('./legacy-selva.js')).buildLegacySelva(app,{lowQuality});
+  let forest;
+  if(prototype)forest=(await import('./forest.js')).buildForest(app);
+  else{
+    const module=await import('./legacy-selva.js'),requested=params.get('seed')??'234890';
+    if(!['234890','234891'].includes(requested))throw RangeError('Seed não publicada. Use 234890 ou 234891.');
+    const seed=Number(requested);await module.prepareLegacySelvaSeed(seed);
+    forest=module.buildLegacySelva(app,{lowQuality,seed});
+  }
   if(prototype&&lowQuality)app.root.findByName('Luar entre copas').light.shadowResolution=1024;
   if(forest.destroy)runtime.defer(forest.destroy);
   const textures=await forest.ready;
@@ -104,6 +111,6 @@ try{
   try{runtime?.dispose();}catch(cleanupError){console.error(cleanupError);}
   status.textContent='Não foi possível iniciar Sofia.';
   const failure=document.querySelector('#failure');
-  failure.textContent='A cena requer suporte a WebGL 2 ou WebGPU e os assets locais. Tente um navegador atualizado.';
+  failure.textContent=error instanceof RangeError&&error.message.startsWith('Seed não publicada')?error.message:'A cena requer suporte a WebGL 2 ou WebGPU e os assets locais. Tente um navegador atualizado.';
   failure.hidden=false;console.error(error);
 }

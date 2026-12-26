@@ -14,7 +14,10 @@ if(git('rev-parse','HEAD^{tree}')!==tree||git('status','--porcelain','--untracke
 const source=join(reference,'games/divina-comedia');
 const {layout,start,exit,random,regions}=await import(pathToFileURL(join(source,'src/mundo.js')));
 const {extent,limit,resolution}=await import(pathToFileURL(join(source,'src/relevo.js')));
-const seed=234890,game=layout(0,seed),f=game.field,crossing=f.crossing;
+const seed=Number(process.argv[3]??234890);
+if(![234890,234891].includes(seed))throw Error('Supported Selva seeds: 234890, 234891');
+const game=layout(0,seed),f=game.field,crossing=f.crossing;
+const defaultSeed=seed===234890;
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const pack=(array,Type=Float32Array)=>Buffer.from(new Type(array).buffer).toString('base64');
 const dir=fileURLToPath(new URL('../assets/parity/',import.meta.url));
@@ -22,6 +25,7 @@ await mkdir(dir,{recursive:true});
 const write=async(name,bytes)=>{await writeFile(join(dir,name),bytes);return {file:name,size:Buffer.byteLength(bytes),sha256:sha(bytes)};};
 const files=[], sourceHashes={};
 const load=async(file)=>{const bytes=await readFile(join(source,'assets',file));sourceHashes[file]=sha(bytes);return bytes;};
+if(defaultSeed){
 for(const name of ['forest_ground_04.webp','rocky_terrain_02.webp','mossy_rock.webp'])files.push(await write(name,await load(name)));
 const flora=JSON.parse(gunzipSync(await load('flora.gz'))),geo={};
 for(const [kind,{lods,tex}] of Object.entries(flora)){
@@ -29,6 +33,7 @@ for(const [kind,{lods,tex}] of Object.entries(flora)){
  geo[kind]=lods.map(([data,indices])=>({data:pack(data),indices:pack(indices,Uint32Array)}));
 }
 files.push(await write('flora-geometry.json',JSON.stringify(geo)+'\n'));
+}
 // Renderer-independent recreation of legacy flora positions: exact seeds,
 // draws, selection, scales and terrain queries from src/flora.js lines 64–151.
 const floraSets={wood:[],leaf:[],stone:[],grass:[],bush:[]};
@@ -90,6 +95,7 @@ const original={
  flora:Object.fromEntries(Object.entries(floraSets).map(([k,a])=>[k,pack(a)])),
  floraCounts:Object.fromEntries(Object.entries(floraSets).map(([k,a])=>[k,a.length/7]))
 };
-files.push(await write('selva-layout.json',JSON.stringify(original)+'\n'));
-await write('manifest.json',JSON.stringify({source:original.source,seed,sourceHashes,files},null,2)+'\n');
+if(!defaultSeed)original.pathOracle=Array.from({length:225},(_,i)=>{const z=i*.5-56;return [z,f.path(z)];});
+files.push(await write(defaultSeed?'selva-layout.json':`selva-layout-${seed}.json`,JSON.stringify(original)+'\n'));
+await write(defaultSeed?'manifest.json':`manifest-${seed}.json`,JSON.stringify({source:original.source,seed,sourceHashes,files},null,2)+'\n');
 console.log({seed,terrainVertices:f.heights.length,scenery:game.scenery.length,obstacles:game.obstacles.length,crossing:f.crossing,floraCounts:original.floraCounts,files});

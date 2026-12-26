@@ -1,0 +1,16 @@
+{
+  "source": {
+    "repo": "https://github.com/pytsx/Travessia",
+    "commit": "f23870a9f83d2107ed4bb6ed3014bb8753ae3375",
+    "tree": "93ac049d7f614efd02f914067018a72319b0cbe2"
+  },
+  "seed": 234891,
+  "sourceHashes": {},
+  "files": [
+    {
+      "file": "selva-layout-234891.json",
+      "size": 2281859,
+      "sha256": "6c101929a945c32a955e680bc57d160c6c30760416c9d3f33fd59f56c766188b"
+    }
+  ]
+}

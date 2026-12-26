@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHeadlessRuntime,advanceCharacter} from '@sofia/engine';
-import {buildLegacySelva} from '../src/legacy-selva.js';
+import {buildLegacySelva,prepareLegacySelvaSeed} from '../src/legacy-selva.js';
 import {createLegacyWorldPorts} from '../src/legacy-world-ports.js';
 import {createSelvaGame} from '../src/selva-game.js';
 import fixture from './fixtures/travessia-f23870a9-reference.json' with {type:'json'};
@@ -16,8 +16,8 @@ const angle=(p,q)=>Math.atan2(q.x-p.x,p.z-q.z);
 // No fixed HP, unlocked progress, flat terrain, spawn suppression, direct
 // damage, coordinate writes or synthetic victory. Each movement is computed
 // by the same native controller that the browser uses.
-function playSelection(map,ports,reference){
-  assert.equal(map.legacy.seed,reference.seed);
+function playSelection(map,ports,reference,{seed=reference.seed}={}){
+  assert.equal(map.legacy.seed,seed);
   const game=createSelvaGame({legacy:map.legacy,...ports});
   assert.equal(game.chooseGift(reference.origin,{difficulty:reference.difficulty}),true);
   assert.deepEqual(game.snapshot().slots.filter(s=>s.available).map(s=>s.id),['sword',reference.origin]);
@@ -45,10 +45,12 @@ function playSelection(map,ports,reference){
       assert.equal(deaths.length,reference.outcome.profile.deaths);
       assert.ok(s.player.hp>0&&s.player.hp<=s.player.max);
       assert.ok(distance(p,map.legacy.exit)<3.15);
-      assert.ok(crossing,'native trajectory traversed the original river bridge');
+      if(seed===reference.seed)assert.ok(crossing,'native trajectory traversed the original river bridge');
+      // The alternate layout can be crossed by wading as in the original.
+      // Its bridge round-trip is asserted independently, not forced on combat policy.
       assert.ok(dashes>0,'Native route exercises actual directional dodge cooldown and movement');
       console.log('Selva native semantic replay:',{
-        origin:reference.origin,ticks:i,legacyTicks:reference.ticks??reference.outcome.ticks,
+        seed,origin:reference.origin,ticks:i,legacyTicks:seed===reference.seed?(reference.ticks??reference.outcome.ticks):null,
         hp:Number(s.player.hp.toFixed(2)),dashes,maxDisplacement:Number(maxDisplacement.toFixed(4)),lit,phases,
         memories:saved.memories,completed:saved.completed
       });
@@ -137,5 +139,18 @@ test('All three canonical Selva starts complete native map, real combat, all gua
     assert.deepEqual(await map.ready,[]);
     const ports=createLegacyWorldPorts(map);
     for(const reference of fixture.campaign)playSelection(map,ports,reference);
+  }finally{map.destroy();rt.dispose();}
+});
+
+// Alternate layout has an exact independent geometry oracle, not a captured
+// original alternate combat trace. Apply the same semantic completion goals
+// and ordinary inputs on the actual alternate native world.
+test('Alternate baked Selva seed completes real map and combat with all three origins',async()=>{
+  await prepareLegacySelvaSeed(234891);
+  const rt=createHeadlessRuntime(),map=buildLegacySelva(rt.app,{seed:234891});
+  try{
+    assert.deepEqual(await map.ready,[]);
+    const ports=createLegacyWorldPorts(map);
+    for(const reference of fixture.campaign)playSelection(map,ports,reference,{seed:234891});
   }finally{map.destroy();rt.dispose();}
 });

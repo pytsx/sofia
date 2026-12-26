@@ -106,6 +106,20 @@ try{
   await page.reload();await canvas.locator('xpath=self::*[@data-ready="true"]').waitFor({timeout:60000});
   await page.getByRole('button',{name:/Continuar · Selva Escura/}).click();
   await page.waitForFunction(()=>document.querySelector('#scene').dataset.mode==='play'&&document.querySelector('#scene').dataset.farois==='1');
+  // Explicit alternate technical seed is a separate real profile slot.
+  await page.goto(origin+'/?backend=webgl2&diagnostics=1&seed=234891');
+  await canvas.locator('xpath=self::*[@data-ready="true"]').waitFor({timeout:60000});
+  assert.equal(await page.getByRole('button',{name:/Continuar · Selva Escura/}).count(),0);
+  await page.getByRole('button',{name:'Iniciar campanha'}).click();
+  await page.getByRole('button',{name:'Avançar'}).click();
+  await page.getByRole('button',{name:/^Geada/}).click();
+  await page.waitForFunction(()=>document.querySelector('#scene').dataset.mode==='play');
+  const isolated=await page.evaluate(()=>({canonical:JSON.parse(localStorage.getItem('sofia.divina-comedia.selva.profile.v1')),alternate:JSON.parse(localStorage.getItem('sofia.divina-comedia.selva.profile.v1.seed234891'))}));
+  assert.deepEqual(isolated.canonical.checkpoint.lit,[0]);assert.equal(isolated.canonical.checkpoint.seed,234890);
+  assert.equal(isolated.alternate.checkpoint.seed,234891);assert.equal(isolated.alternate.checkpoint.origin,'ice');
+  await page.keyboard.press('Tab');
+  await page.getByRole('dialog',{name:'Mapa'}).getByText(/Seed 234891/).waitFor();
+  await page.getByRole('button',{name:'Voltar à jornada'}).click();
   assert.deepEqual(errors,[]);assert.deepEqual(remote,[]);
   if(process.env.SOFIA_SCREENSHOT)await page.screenshot({path:process.env.SOFIA_SCREENSHOT});
   console.log('Sofia · actual built WebGL2 scene, native controls, canonical campaign choice/first farol/checkpoint reload, local assets OK');

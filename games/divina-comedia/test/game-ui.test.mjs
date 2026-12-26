@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createProfile,parseProfile,profileStore,STORAGE_KEY,GIFTS} from '../src/ui/profile.js';
+import {createProfile,parseProfile,profileStore,STORAGE_KEY,storageKeyForSeed,GIFTS} from '../src/ui/profile.js';
 import {projectGameSnapshot} from '../src/ui/game-ui.js';
 const fakeStorage=()=>{const entries=new Map();return {entries,getItem:k=>entries.get(k)??null,setItem:(k,v)=>entries.set(k,v)};};
 test('native snapshot is projected without granting sealed slots or changing engine state',()=>{
@@ -25,4 +25,13 @@ test('HUD directional marker and focused health are strictly projected from nati
  assert.deepEqual(v.focusedEnemy,{name:'onça',health:{value:34,max:56}});assert.equal(v.hurt,.45);
  const invalid=projectGameSnapshot({focusedEnemy:{kind:'onça',hp:NaN,max:56}}, {marker:{x:NaN,y:45,glyph:'›',distance:12},hurt:Infinity});
  assert.equal(invalid.marker,null);assert.equal(invalid.focusedEnemy,null);assert.equal(invalid.hurt,0);
+});
+
+test('two published seeds use isolated profile slots; canonical keeps original namespace',()=>{
+ const storage=fakeStorage(),p=createProfile({name:'Dante'});
+ const validator=seed=>raw=>raw?.seed===seed?raw:null;
+ const can=profileStore(storage,{seed:234890,validateCheckpoint:validator(234890)}),alt=profileStore(storage,{seed:234891,validateCheckpoint:validator(234891)});
+ assert.equal(storageKeyForSeed(),STORAGE_KEY);assert.equal(can.write(p,{seed:234890,lit:[0]}),true);assert.equal(alt.read(),null);
+ assert.equal(alt.write(p,{seed:234891,lit:[]}),true);assert.deepEqual(can.read().checkpoint.lit,[0]);assert.deepEqual(alt.read().checkpoint.lit,[]);
+ assert.equal(alt.write(p,{seed:234890}),false);assert.throws(()=>profileStore(storage,{seed:7}),RangeError);
 });

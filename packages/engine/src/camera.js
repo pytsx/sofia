@@ -1,4 +1,5 @@
 import {Entity,KEY_W,KEY_A,KEY_S,KEY_D,KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT,KEY_SHIFT,KEY_T,KEY_Z,Vec3} from 'playcanvas';
+import {createLockedLookSamples} from './look-input.js';
 import {advanceCharacter,responsiveMovement} from './character.js';
 
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
@@ -178,14 +179,14 @@ export function attachCharacterCamera(runtime,canvas,character,{
     releaseCapture();
     if(shouldLock)requestLock();
   };
+  const lookSamples=createLockedLookSamples({width:()=>doc.defaultView?.innerWidth??canvas.clientWidth,height:()=>doc.defaultView?.innerHeight??canvas.clientHeight});
+  const resetLook=()=>lookSamples.reset();
+  const collectLook=event=>{if(inputEnabled&&isLocked())lookSamples.collect(event);};
   const lockedMove=event=>{
-    if(!inputEnabled||!isLocked()||view!=='first'&&!lockInThird)return;
-    // Ignore isolated pointer warps during focus/lock changes.
-    const dx=Math.abs(event.movementX)<=640?event.movementX:0;
-    const dy=Math.abs(event.movementY)<=640?event.movementY:0;
-    look(dx,dy);
+    if(!inputEnabled||!isLocked()||view!=='first'&&!lockInThird){resetLook();return;}
+    for(const {dx,dy} of lookSamples.consume(event))look(dx,dy);
   };
-  const lockChange=()=>{if(isLocked())releaseCapture();};
+  const lockChange=()=>{resetLook();if(isLocked())releaseCapture();};
   const wheel=event=>{
     if(!inputEnabled||view!=='third'||!scrollZoom)return;
     event.preventDefault();zoom=clamp(zoom+Math.sign(event.deltaY)*.3,3.2,8);
@@ -204,7 +205,7 @@ export function attachCharacterCamera(runtime,canvas,character,{
   canvas.addEventListener('lostpointercapture',up);
   canvas.addEventListener('wheel',wheel,{passive:false});
   canvas.addEventListener('keydown',keyDown);
-  doc.addEventListener('mousemove',lockedMove);
+  doc.addEventListener('pointermove',collectLook);doc.addEventListener('mousemove',lockedMove);doc.addEventListener('visibilitychange',resetLook);doc.defaultView?.addEventListener('blur',resetLook);
   doc.addEventListener('pointerlockchange',lockChange);
   const pressed=(...keys)=>keys.some(key=>keyboard.isPressed(key));
   const fixed=runtime.onFixed(dt=>{
@@ -303,7 +304,7 @@ export function attachCharacterCamera(runtime,canvas,character,{
   const setInputEnabled=next=>{
     inputEnabled=Boolean(next);
     if(!inputEnabled){
-      releaseCapture();unlock();jumpQueued=false;dashDirection=null;
+      releaseCapture();unlock();resetLook();jumpQueued=false;dashDirection=null;
       input={strafe:0,forward:0,run:false,walk:false,aim:false};
       state={...state,vx:0,vz:0,actualSpeed:0,motion:'idle'};previousState=state;
       character.setMotion('idle',0);
@@ -323,7 +324,7 @@ export function attachCharacterCamera(runtime,canvas,character,{
     canvas.removeEventListener('pointerdown',down);canvas.removeEventListener('pointermove',move);
     canvas.removeEventListener('pointerup',up);canvas.removeEventListener('pointercancel',up);
     canvas.removeEventListener('lostpointercapture',up);canvas.removeEventListener('wheel',wheel);
-    canvas.removeEventListener('keydown',keyDown);doc.removeEventListener('mousemove',lockedMove);
+    canvas.removeEventListener('keydown',keyDown);doc.removeEventListener('pointermove',collectLook);doc.removeEventListener('mousemove',lockedMove);doc.removeEventListener('visibilitychange',resetLook);doc.defaultView?.removeEventListener('blur',resetLook);
     doc.removeEventListener('pointerlockchange',lockChange);
   };
   runtime.defer(dispose);

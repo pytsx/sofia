@@ -50,3 +50,33 @@ world-query parity to full collision-solver parity.
 The three native campaign semantic replays (Chama, Geada and Laço) pass after
 the correction, with the original mandatory faróis, all three guardian phases
 and the exit. No gameplay fixtures or behavior were modified to achieve that.
+
+### Bounded second Selva seed
+
+Only two baked **chapter 0** layouts are supported: canonical 234890
+(default, unchanged for benchmark) and optional 234891. The latter is not
+the Aqueronte chapter even though the numerical seed is shared with that
+chapter's reference fixture. No new texture/mesh assets or runtime dependency
+on Travessia are introduced. The alternative layout and its own manifest
+derive from the same exact source tree; the separate neutral ports oracle
+is independently exported. The alternate JSON is fetched only after
+`await prepareLegacySelvaSeed(234891)`; then
+`buildLegacySelva(app, { seed:234891 })` uses a seed-bound model, not a
+mutable global. Unavailable or unknown seeds fail explicitly. UI/profile
+selection and save compatibility remain external to the map adapter, and
+general arbitrary-seed generation is deliberately not claimed.
+
+Reproduce without modifying the Travessia checkout, from Sofia:
+
+```bash
+node games/divina-comedia/tools/export-selva-parity.mjs /path/to/exact/travessia 234891
+node games/divina-comedia/tools/export-selva-ports-oracle.mjs /path/to/exact/travessia 234891
+node --test games/divina-comedia/test/legacy-selva-alternate.test.js games/divina-comedia/test/selva-native-campaign.test.js
+```
+
+Geometry proof: exact 37,249 original Float32 terrain samples, original
+triangular interpolation, 589 support-height + 225 trail samples, 2,090
+bank/depth/occupancy/spawn samples and 2,065 sight cases. Independent alternate
+native bridge round trip and all three origin campaign completions use the
+existing controller/combat semantics. The alternate combat proof checks
+completion milestones, not a recorded old-engine alternate timing/HP trace.

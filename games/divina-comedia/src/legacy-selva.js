@@ -1,64 +1,106 @@
 import * as pc from '@sofia/engine/playcanvas';
 import {createLegacySelvaSurface} from './legacy-selva-surface.js';
 import {createSelvaMarkerGlow,markerPose} from './legacy-selva-markers.js';
-import snapshot from '../assets/parity/selva-layout.json' with {type:'json'};
+import canonicalSnapshot from '../assets/parity/selva-layout.json' with {type:'json'};
+import {REFERENCE_SOURCE,REFERENCE_MAP} from './legacy-reference.js';
 import floraGeometry from '../assets/parity/flora-geometry.json' with {type:'json'};
 
-// Parity scene from a single canonical Travessia seed, not a new randomly
+// Parity scene from two verified Travessia seeds, not a new randomly
 // designed forest. Coordinates, terrain samples and authored model data come
 // from the original game; all rendering below is native PlayCanvas.
 const radians=180/Math.PI, clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const typed=(data,Type=Float32Array)=>new Type(Uint8Array.from(atob(data),c=>c.charCodeAt(0)).buffer);
-const heights=typed(snapshot.terrain),N=snapshot.resolution,E=snapshot.extent,S=N+1,step=2*E/N;
-const crossing=snapshot.crossing;
-const deck=z=>.89+.44*Math.cos((z-crossing)*Math.PI/16);
-export function legacySelvaBed(x,z){
-  const u=clamp((x+E)/step,0,N),v=clamp((z+E)/step,0,N);
-  const i=Math.min(N-1,Math.floor(u)),j=Math.min(N-1,Math.floor(v)),f=u-i,g=v-j,k=j*S+i;
-  const a=heights[k],b=heights[k+1],c=heights[k+S],d=heights[k+S+1];
-  return f+g<=1?a+(b-a)*f+(c-a)*g:d+(c-d)*(1-f)+(b-d)*(1-g);
+export const LEGACY_SELVA_SEEDS=Object.freeze([REFERENCE_MAP.sampleSeed,REFERENCE_MAP.alternativeSeed]);
+const snapshots=new Map([[canonicalSnapshot.seed,canonicalSnapshot]]);
+let alternateLoad;
+function assertSeed(seed){
+ if(!LEGACY_SELVA_SEEDS.includes(seed))throw RangeError('Unsupported Selva seed (only 234890 and 234891 are pre-baked)');
 }
-export function legacySelvaHeight(x,z){
-  if(Math.abs(x)<=2.05&&Math.abs(z-crossing)<=8)return deck(z);
-  const land=legacySelvaBed(x,z);
-  const offset=Math.abs(z-crossing)<8?Math.max(0,Math.abs(x)-2.05):4;
-  if(offset<2.8)return Math.max(land,deck(z)-1.99*(Math.floor(offset/.35)+.5)/8);
-  return land;
+/** Load the optional alternate snapshot separately; canonical startup does
+ * not download or parse a second 2.3 MB data file. No fallback seed. */
+export async function prepareLegacySelvaSeed(seed=REFERENCE_MAP.sampleSeed){
+ assertSeed(seed);
+ if(!snapshots.has(seed)){
+  alternateLoad??=import('../assets/parity/selva-layout-234891.json',{with:{type:'json'}})
+    .then(({default:snapshot})=>{
+     if(snapshot.seed!==seed)throw Error('Selva seed payload mismatch');
+     snapshots.set(seed,snapshot);
+    }).catch(error=>{alternateLoad=undefined;throw error;});
+  await alternateLoad;
+ }
+ return getLegacySelvaInfo(seed);
 }
-// Neutral, exact river parameters from the original canonical relief. The
-// map's depth is zero away from the river bank even if a valley is below the
-// extended mathematical water plane. No Travessia runtime dependency.
-function smooth01(t){t=clamp(t,0,1);return t*t*(3-2*t);}
-function lattice(x,z){
- let v=snapshot.seed^Math.imul(x,1597334677)^Math.imul(z,3812015801);
- v=Math.imul(v^(v>>>16),0x7feb352d);
- v=Math.imul(v^(v>>>15),0x846ca68b);
- return ((v^(v>>>16))>>>0)/2147483648-1;
+const models=new Map();
+function getModel(seed){
+ assertSeed(seed);
+ if(!snapshots.has(seed))throw Error('Prepare alternate Selva seed before construction');
+ if(models.has(seed))return models.get(seed);
+ const snapshot=snapshots.get(seed);
+ if(!snapshot||snapshot.source.commit!==REFERENCE_SOURCE.commit||snapshot.source.tree!==REFERENCE_SOURCE.tree||
+    snapshot.extent!==REFERENCE_MAP.extent||snapshot.resolution!==REFERENCE_MAP.resolution||
+    snapshot.limit!==REFERENCE_MAP.limit)throw Error('Selva map source mismatch');
+ const heights=typed(snapshot.terrain),N=snapshot.resolution,E=snapshot.extent,S=N+1,step=2*E/N;
+ const crossing=snapshot.crossing;
+ const deck=z=>.89+.44*Math.cos((z-crossing)*Math.PI/16);
+ function legacySelvaBed(x,z){
+   const u=clamp((x+E)/step,0,N),v=clamp((z+E)/step,0,N);
+   const i=Math.min(N-1,Math.floor(u)),j=Math.min(N-1,Math.floor(v)),f=u-i,g=v-j,k=j*S+i;
+   const a=heights[k],b=heights[k+1],c=heights[k+S],d=heights[k+S+1];
+   return f+g<=1?a+(b-a)*f+(c-a)*g:d+(c-d)*(1-f)+(b-d)*(1-g);
+ }
+ function legacySelvaHeight(x,z){
+   if(Math.abs(x)<=2.05&&Math.abs(z-crossing)<=8)return deck(z);
+   const land=legacySelvaBed(x,z);
+   const offset=Math.abs(z-crossing)<8?Math.max(0,Math.abs(x)-2.05):4;
+   if(offset<2.8)return Math.max(land,deck(z)-1.99*(Math.floor(offset/.35)+.5)/8);
+   return land;
+ }
+ // Neutral, exact river parameters from the original canonical relief. The
+ // map's depth is zero away from the river bank even if a valley is below the
+ // extended mathematical water plane. No Travessia runtime dependency.
+ function smooth01(t){t=clamp(t,0,1);return t*t*(3-2*t);}
+ function lattice(x,z){
+  let v=snapshot.seed^Math.imul(x,1597334677)^Math.imul(z,3812015801);
+  v=Math.imul(v^(v>>>16),0x7feb352d);
+  v=Math.imul(v^(v>>>15),0x846ca68b);
+  return ((v^(v>>>16))>>>0)/2147483648-1;
+ }
+ const mix=(a,b,t)=>a+(b-a)*t;
+ function noise(x,z){
+  const i=Math.floor(x),j=Math.floor(z),u=smooth01(x-i),v=smooth01(z-j);
+  return mix(mix(lattice(i,j),lattice(i+1,j),u),mix(lattice(i,j+1),lattice(i+1,j+1),u),v);
+ }
+ const riverA=(snapshot.seed%65536)*.000096,riverB=(snapshot.seed>>>16)*.000096;
+ function legacySelvaRiver(x){
+  return crossing+smooth01((Math.abs(x)-3)/14)*(6*Math.sin(x*.113+riverA)+4*noise(x/17,7)+2.2*Math.cos(x*.21+riverB));
+ }
+ function legacySelvaPath(z){return smooth01((Math.abs(z-crossing)-6)/14)*smooth01((43-Math.abs(z))/12)*4.8*Math.sin(z*.134+riverB);}
+ function legacySelvaRadius(x){
+  return 3.45+smooth01((Math.abs(x)-3)/6)*(1.15*noise(x/8,22)+.54*noise(x/2.8,3)+.27*noise(x/.96,4));
+ }
+ function legacySelvaBank(x,z){return Math.abs(z-legacySelvaRiver(x))-legacySelvaRadius(x);}
+ function legacySelvaDepth(x,z){return legacySelvaBank(x,z)<2?Math.max(0,-.012*x-legacySelvaBed(x,z)):0;}
+ const legacySelvaInfo=Object.freeze({
+   seed:snapshot.seed,source:Object.freeze({...snapshot.source}),crossing,
+   items:Object.freeze(snapshot.items.map(o=>Object.freeze({...o}))),
+   star:Object.freeze({...snapshot.star}),spawns:Object.freeze(snapshot.spawns.map(a=>Object.freeze([...a]))),
+   start:Object.freeze({...snapshot.start}),exit:Object.freeze({...snapshot.exit}),
+   bounds:Object.freeze({minX:-snapshot.limit,maxX:snapshot.limit,minZ:-snapshot.limit,maxZ:snapshot.limit}),
+   floraCounts:Object.freeze({...snapshot.floraCounts}),region:Object.freeze({...snapshot.region})
+ });
+ const colliders=snapshot.obstacles.map(({x,z,r,kind,stepHeight})=>Object.freeze({x,z,radius:r,kind,...(stepHeight===undefined?{}:{stepHeight})}));
+ const model={snapshot,heights,N,E,S,step,crossing,deck,colliders:Object.freeze(colliders),
+  legacySelvaInfo,legacySelvaBed,legacySelvaHeight,legacySelvaRiver,legacySelvaPath,legacySelvaRadius,legacySelvaBank,legacySelvaDepth};
+ models.set(seed,model);return model;
 }
-const mix=(a,b,t)=>a+(b-a)*t;
-function noise(x,z){
- const i=Math.floor(x),j=Math.floor(z),u=smooth01(x-i),v=smooth01(z-j);
- return mix(mix(lattice(i,j),lattice(i+1,j),u),mix(lattice(i,j+1),lattice(i+1,j+1),u),v);
+export function getLegacySelvaInfo(seed=REFERENCE_MAP.sampleSeed){return getModel(seed).legacySelvaInfo;}
+export function getLegacySelvaQueries(seed=REFERENCE_MAP.sampleSeed){
+ const {legacySelvaInfo,legacySelvaBed,legacySelvaHeight,legacySelvaRiver,legacySelvaPath,legacySelvaRadius,legacySelvaBank,legacySelvaDepth,colliders}=getModel(seed);
+ return Object.freeze({legacy:legacySelvaInfo,bedAt:legacySelvaBed,heightAt:legacySelvaHeight,riverAt:legacySelvaRiver,
+  pathAt:legacySelvaPath,radiusAt:legacySelvaRadius,bankAt:legacySelvaBank,depthAt:legacySelvaDepth,colliders,bounds:legacySelvaInfo.bounds});
 }
-const riverA=(snapshot.seed%65536)*.000096,riverB=(snapshot.seed>>>16)*.000096;
-export function legacySelvaRiver(x){
- return crossing+smooth01((Math.abs(x)-3)/14)*(6*Math.sin(x*.113+riverA)+4*noise(x/17,7)+2.2*Math.cos(x*.21+riverB));
-}
-export function legacySelvaPath(z){return smooth01((Math.abs(z-crossing)-6)/14)*smooth01((43-Math.abs(z))/12)*4.8*Math.sin(z*.134+riverB);}
-export function legacySelvaRadius(x){
- return 3.45+smooth01((Math.abs(x)-3)/6)*(1.15*noise(x/8,22)+.54*noise(x/2.8,3)+.27*noise(x/.96,4));
-}
-export function legacySelvaBank(x,z){return Math.abs(z-legacySelvaRiver(x))-legacySelvaRadius(x);}
-export function legacySelvaDepth(x,z){return legacySelvaBank(x,z)<2?Math.max(0,-.012*x-legacySelvaBed(x,z)):0;}
-export const legacySelvaInfo=Object.freeze({
-  seed:snapshot.seed,source:Object.freeze({...snapshot.source}),crossing,
-  items:Object.freeze(snapshot.items.map(o=>Object.freeze({...o}))),
-  star:Object.freeze({...snapshot.star}),spawns:Object.freeze(snapshot.spawns.map(a=>Object.freeze([...a]))),
-  start:Object.freeze({...snapshot.start}),exit:Object.freeze({...snapshot.exit}),
-  bounds:Object.freeze({minX:-snapshot.limit,maxX:snapshot.limit,minZ:-snapshot.limit,maxZ:snapshot.limit}),
-  floraCounts:Object.freeze({...snapshot.floraCounts}),region:Object.freeze({...snapshot.region})
-});
-const colliders=snapshot.obstacles.map(({x,z,r,kind,stepHeight})=>Object.freeze({x,z,radius:r,kind,...(stepHeight===undefined?{}:{stepHeight})}));
+// Existing baseline named exports remain strictly bound to seed 234890.
+export const {legacySelvaInfo,legacySelvaBed,legacySelvaHeight,legacySelvaRiver,legacySelvaPath,legacySelvaRadius,legacySelvaBank,legacySelvaDepth}=getModel(REFERENCE_MAP.sampleSeed);
 const rgb=hex=>new pc.Color().fromString(hex);
 const terrainUrls={
   terrain:new URL('../assets/parity/rocky_terrain_02.webp',import.meta.url).href,
@@ -77,7 +119,7 @@ function gridIndices(cols,rows){
 }
 const colorArray=(r,g,b)=>[Math.round(clamp(r,0,1)*255),Math.round(clamp(g,0,1)*255),Math.round(clamp(b,0,1)*255),255];
 const random=seed=>()=>{seed=(1664525*seed+1013904223)>>>0;return seed/4294967296;};
-function terrainGeometry(){
+function terrainGeometry({snapshot,heights,N,E,S,step}){
  const pos=new Float32Array(S*S*3),uv=new Float32Array(S*S*2),mask=typed(snapshot.mask),colors=new Uint8Array(S*S*4);
  const indices=gridIndices(N,N),zones=new Uint8Array(S*S);
  for(let j=0;j<S;j++)for(let i=0;i<S;i++){
@@ -102,7 +144,7 @@ function terrainGeometry(){
  for(let i=0;i<indices.length;i+=3){const [a,b,c]=indices.subarray(i,i+3),zone=zones[a]===zones[b]||zones[a]===zones[c]?zones[a]:zones[b]===zones[c]?zones[b]:zones[a];groups[zone].push(a,b,c);}
  return groups.map(indices=>({pos,uv,normal,indices:new Uint32Array(indices),colors}));
 }
-function waterGeometry(){
+function waterGeometry(snapshot){
  const raw=typed(snapshot.water),count=raw.length/4,pos=new Float32Array(count*3),uv=new Float32Array(count*2),colors=new Uint8Array(count*4);
  for(let i=0;i<count;i++){
   const [x,y,z,depth]=raw.subarray(i*4,i*4+4),d=clamp(depth/.8,0,1);
@@ -129,10 +171,12 @@ function floraMeshData(lod){
  for(let i=0;i<raw.length/5;i++){pos.set(raw.subarray(i*5,i*5+3),i*3);uv.set(raw.subarray(i*5+3,i*5+5),i*2);}
  return {pos,uv,indices,normal:pc.calculateNormals(pos,indices)};
 }
-export function buildLegacySelva(app,{lowQuality=false}={}){
- const root=new pc.Entity('Selva Escura — Travessia 234890');app.root.addChild(root);
+export function buildLegacySelva(app,{lowQuality=false,seed=REFERENCE_MAP.sampleSeed}={}){
+ const model=getModel(seed);
+ const {snapshot,heights,N,crossing,deck,colliders,legacySelvaInfo:parityInfo,
+  legacySelvaHeight,legacySelvaBed,legacySelvaPath,legacySelvaBank,legacySelvaDepth}=model;
+ const root=new pc.Entity('Selva Escura — Travessia '+seed);app.root.addChild(root);
  const device=app.graphicsDevice,materials=[],meshes=[],buffers=[],assets=[],textureTasks=[],foliageCells=[],torchLights=[];
- const parityInfo=legacySelvaInfo;
  let disposed=false;
  const fogColor=rgb('#223e49'),scene=app.scene;
  scene.fog.type=pc.FOG_EXP2;scene.fog.color=fogColor;scene.fog.density=.024;scene.ambientLight=rgb('#91aab7');scene.ambientLight.mulScalar(.31);
@@ -171,9 +215,9 @@ export function buildLegacySelva(app,{lowQuality=false}={}){
  skyMat.diffuse=new pc.Color(0,0,0);skyMat.emissiveMapVertexColor=true;skyMat.cull=pc.CULLFACE_NONE;skyMat.depthWrite=false;skyMat.update();
  const sky=mount('Firmamento',mesh(skyGeometry()),skyMat,false).e;sky.render.receiveShadows=false;sky.render.meshInstances[0].drawOrder=-100;
  const groundMats=[material('Solo Selva — textura original','#ffffff',{vertex:true,texture:terrainUrls.terrain}),material('Trilha original','#ffffff',{vertex:true,texture:terrainUrls.trail}),material('Margens rochosas','#ffffff',{vertex:true,texture:terrainUrls.stone})];
- terrainGeometry().forEach((part,i)=>mount('Relevo original — '+['solo','trilha','rochas'][i],mesh(part),groundMats[i],false));
+ terrainGeometry(model).forEach((part,i)=>mount('Relevo original — '+['solo','trilha','rochas'][i],mesh(part),groundMats[i],false));
  const waterMat=material('Afluente — superfície nativa','#ffffff',{vertex:true,water:true});
- mount('Rio original — margem e profundidade',mesh(waterGeometry()),waterMat,false);
+ mount('Rio original — margem e profundidade',mesh(waterGeometry(snapshot)),waterMat,false);
  const shapeMesh={
   box:ownMesh(pc.createBox(device,{halfExtents:new pc.Vec3(.5,.5,.5)})),
   rod:ownMesh(pc.createCylinder(device,{radius:1,height:1,capSegments:12,heightSegments:1})),

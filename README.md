@@ -43,6 +43,8 @@ CDN em runtime nem CI. Para o bundle local: `npm run build`, depois
 
 O mapa padrão agora é o mapa original Selva Escura da Travessia (seed 234890), convertido para cena nativa PlayCanvas. A campanha inclui as três escolhas iniciais, os faróis, ondas, recursos, guardião, chegada à saída, HUD e checkpoint local. Os testes de regra e travessia não constituem, por si sós, homologação visual do navegador. A viagem protótipo com ruína e descida física continua acessível em `?world=layered`.
 
+A variante técnica verificada da mesma Selva, seed 234891, pode ser aberta com ?seed=234891, usando um checkpoint local separado. Apenas as duas seeds publicadas são suportadas; não há geração arbitrária ou modo livre nesta versão.
+
 O modo normal tenta WebGPU via PlayCanvas e usa WebGL 2 como alternativa.
 Se houver problema com o driver, adicione `?backend=webgl2` ao endereço.
 Para menor carga gráfica, use `?quality=low` (resolução da sombra e pixel ratio
