@@ -1,0 +1,236 @@
+import {Entity,KEY_W,KEY_A,KEY_S,KEY_D,KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT,KEY_SHIFT,Vec3} from 'playcanvas';
+import {advanceCharacter} from './character.js';
+
+const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
+const wrapRadians=value=>((value+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;
+export const EYE_PITCH_LIMIT=1.35;
+/** Direction is independent of locomotion pitch. Forward at yaw 0 is -Z. */
+export function eyeDirection(yaw,pitch){
+  if(![yaw,pitch].every(Number.isFinite))throw new TypeError('Invalid eye angles');
+  pitch=clamp(pitch,-EYE_PITCH_LIMIT,EYE_PITCH_LIMIT);
+  const horizontal=Math.cos(pitch);
+  return {x:-Math.sin(yaw)*horizontal,y:Math.sin(pitch),z:-Math.cos(yaw)*horizontal};
+}
+
+/** Sweep a camera segment against the game's existing occupancy/ground seam.
+ * The conservative samples stop on the near side of authored obstacles;
+ * this is not a general-purpose physics raycast. */
+export function clampCameraSegment(start,end,canOccupy=()=>true,heightAt=()=>0,clearance=.15){
+  const delta={x:end.x-start.x,y:end.y-start.y,z:end.z-start.z};
+  const length=Math.hypot(delta.x,delta.y,delta.z);
+  if(!Number.isFinite(length))throw new TypeError('Invalid camera segment');
+  const point=t=>({x:start.x+delta.x*t,y:start.y+delta.y*t,z:start.z+delta.z*t});
+  const clear=t=>{
+    const p=point(t);
+    return canOccupy(p.x,p.z)&&p.y>=heightAt(p.x,p.z)+clearance;
+  };
+  const count=Math.max(1,Math.ceil(length/.08));
+  let last=0;
+  for(let i=1;i<=count;i++){
+    const t=i/count;
+    if(!clear(t)){
+      let low=last,high=t;
+      for(let n=0;n<6;n++){
+        const mid=(low+high)/2;
+        if(clear(mid))low=mid;else high=mid;
+      }
+      return point(Math.max(0,low-.02/Math.max(length,.02)));
+    }
+    last=t;
+  }
+  return point(1);
+}
+
+/** Hide only the local character's current draw-list entries. Native PlayCanvas
+ * Layer.removeMeshInstances(..., true) explicitly retains shadow casters.
+ * Neither rig visibility nor mesh.visible changes, so the real animation and
+ * its shadow keep updating. Disabled accessory meshes are never introduced. */
+export function createLocalBodyVisibility(app,visual){
+  let records=[];
+  let hidden=false;
+  function setHidden(next){
+    next=Boolean(next);
+    if(next===hidden)return;
+    hidden=next;
+    if(next){
+      const visit=node=>{
+        if(node.render){
+          for(const layerId of node.render.layers){
+            const layer=app.scene.layers.getLayerById(layerId);
+            if(!layer)continue;
+            const meshes=node.render.meshInstances.filter(mesh=>layer.meshInstances.includes(mesh));
+            if(meshes.length){
+              records.push({layer,render:node.render,node,meshes});
+              layer.removeMeshInstances(meshes,true);
+            }
+          }
+        }
+        for(const child of node.children)visit(child);
+      };
+      visit(visual);
+    }else{
+      for(const {layer,render,node,meshes} of records){
+        if(node.enabled&&render.enabled&&render.layers.includes(layer.id)&&app.scene.layers.getLayerById(layer.id)===layer)
+          layer.addMeshInstances(meshes.filter(mesh=>render.meshInstances.includes(mesh)),true);
+      }
+      records=[];
+    }
+  }
+  return {setHidden,get hidden(){return hidden;},dispose(){setHidden(false);}};
+}
+
+/** Reusable first/third-person camera pair. The first-person default uses
+ * native Pointer Lock where available, with drag and keyboard look fallback.
+ * A view switch changes only camera presentation, not the kinematic actor. */
+export function attachCharacterCamera(runtime,canvas,character,{
+  spawn,heightAt=()=>0,canOccupy=()=>true,eyeHeight=1.64,focusHeight=1.35,distance=4.8,
+  walkSpeed=2.3,runSpeed=4.8,initialView='first'
+}){
+  if(!['first','third'].includes(initialView))throw new TypeError('Invalid view mode');
+  const app=runtime.app,keyboard=app.keyboard,doc=canvas.ownerDocument;
+  if(!keyboard)throw Error('Character camera requires a browser runtime');
+  let view=initialView,yaw=0,eyePitch=-.04,orbitPitch=.32,zoom=distance;
+  let state={...spawn,vx:0,vz:0,heading:0,actualSpeed:0,motion:'idle'};
+  character.root.setPosition(state.x,state.y,state.z);
+  const camera=new Entity('Sofia character camera');
+  camera.addComponent('camera',{fov:70,nearClip:.07,farClip:180});
+  app.root.addChild(camera);
+  const body=createLocalBodyVisibility(app,character.visual);
+  const target=new Vec3(),desired=new Vec3(),position=new Vec3();
+  let activePointer=null,lastX=0,lastY=0,dragged=false,first=true,disposed=false;
+  const isLocked=()=>doc.pointerLockElement===canvas;
+  const look=(dx,dy)=>{
+    if(!Number.isFinite(dx)||!Number.isFinite(dy))return;
+    yaw=wrapRadians(yaw-dx*.004);
+    if(view==='first')eyePitch=clamp(eyePitch-dy*.003,-EYE_PITCH_LIMIT,EYE_PITCH_LIMIT);
+    else orbitPitch=clamp(orbitPitch+dy*.004,.08,.9);
+  };
+  const releaseCapture=()=>{
+    const pointer=activePointer;activePointer=null;
+    if(pointer!==null&&canvas.hasPointerCapture(pointer))canvas.releasePointerCapture(pointer);
+  };
+  const unlock=()=>{if(isLocked())doc.exitPointerLock?.();};
+  const setView=next=>{
+    if(!['first','third'].includes(next)||next===view)return;
+    releaseCapture();
+    if(next==='third')unlock();
+    view=next;first=true;
+    body.setHidden(view==='first');
+    camera.camera.fov=view==='first'?70:52;
+    camera.camera.nearClip=view==='first'?.07:.12;
+    updateCamera(0);
+  };
+  const requestLock=()=>{
+    if(view!=='first'||isLocked()||typeof canvas.requestPointerLock!=='function')return;
+    // Must be called directly from a genuine user event. Browsers return
+    // either Promise or void; denial leaves the explicit drag/keyboard fallback.
+    try{canvas.requestPointerLock()?.catch(()=>{});}catch{}
+  };
+  const down=event=>{
+    if(activePointer!==null||event.button!==0||isLocked())return;
+    activePointer=event.pointerId;lastX=event.clientX;lastY=event.clientY;dragged=false;
+    canvas.setPointerCapture(event.pointerId);canvas.focus({preventScroll:true});
+  };
+  const move=event=>{
+    if(event.pointerId!==activePointer||isLocked())return;
+    const dx=event.clientX-lastX,dy=event.clientY-lastY;
+    if(Math.abs(dx)+Math.abs(dy)>0){dragged=true;look(dx,dy);}
+    lastX=event.clientX;lastY=event.clientY;
+  };
+  const up=event=>{
+    if(activePointer!==event.pointerId)return;
+    const shouldLock=event.type==='pointerup'&&!dragged&&event.button===0;
+    releaseCapture();
+    if(shouldLock)requestLock();
+  };
+  const lockedMove=event=>{if(isLocked()&&view==='first')look(event.movementX,event.movementY);};
+  const lockChange=()=>{if(isLocked())releaseCapture();};
+  const wheel=event=>{
+    if(view!=='third')return;
+    event.preventDefault();zoom=clamp(zoom+Math.sign(event.deltaY)*.3,3.2,8);
+  };
+  const keyDown=event=>{
+    if(event.altKey||event.ctrlKey||event.metaKey||event.repeat)return;
+    if(event.code==='KeyV'){event.preventDefault();setView(view==='first'?'third':'first');}
+    else if(event.code==='Escape'){releaseCapture();unlock();}
+  };
+  canvas.addEventListener('pointerdown',down);
+  canvas.addEventListener('pointermove',move);
+  canvas.addEventListener('pointerup',up);
+  canvas.addEventListener('pointercancel',up);
+  canvas.addEventListener('lostpointercapture',up);
+  canvas.addEventListener('wheel',wheel,{passive:false});
+  canvas.addEventListener('keydown',keyDown);
+  doc.addEventListener('mousemove',lockedMove);
+  doc.addEventListener('pointerlockchange',lockChange);
+  const pressed=(...keys)=>keys.some(key=>keyboard.isPressed(key));
+  const fixed=runtime.onFixed(dt=>{
+    const focused=doc.activeElement===canvas||isLocked();
+    const firstView=view==='first';
+    if(focused&&firstView){
+      yaw=wrapRadians(yaw+(Number(pressed(KEY_LEFT))-Number(pressed(KEY_RIGHT)))*1.7*dt);
+      eyePitch=clamp(eyePitch+(Number(pressed(KEY_UP))-Number(pressed(KEY_DOWN)))*1.4*dt,-EYE_PITCH_LIMIT,EYE_PITCH_LIMIT);
+    }
+    state=advanceCharacter(state,{
+      strafe:focused?Number(pressed(KEY_D,...(!firstView?[KEY_RIGHT]:[])))-Number(pressed(KEY_A,...(!firstView?[KEY_LEFT]:[]))):0,
+      forward:focused?Number(pressed(KEY_W,...(!firstView?[KEY_UP]:[])))-Number(pressed(KEY_S,...(!firstView?[KEY_DOWN]:[]))):0,
+      run:focused&&pressed(KEY_SHIFT)
+    },yaw,dt,{heightAt,canOccupy,walkSpeed,runSpeed});
+    character.root.setPosition(state.x,state.y,state.z);
+    // First-person body follows the view, not the strafing/backwards direction.
+    // Native authored walking clips remain used, and view-independent rig pose
+    // is maintained for the actual shadow.
+    character.root.setEulerAngles(0,firstView?yaw*180/Math.PI:state.heading,0);
+    character.setMotion(state.motion);
+  });
+  function updateCamera(dt){
+    if(view==='first'){
+      body.setHidden(true);
+      target.set(state.x,state.y+eyeHeight,state.z);
+      const direction=eyeDirection(yaw,eyePitch);
+      camera.setPosition(target);
+      camera.lookAt(target.x+direction.x,target.y+direction.y,target.z+direction.z);
+      position.copy(target);first=false;
+      return;
+    }
+    target.set(state.x,state.y+focusHeight,state.z);
+    const horizontal=Math.cos(orbitPitch)*zoom;
+    desired.set(target.x+Math.sin(yaw)*horizontal,target.y+Math.sin(orbitPitch)*zoom,target.z+Math.cos(yaw)*horizontal);
+    desired.y=Math.max(desired.y,heightAt(desired.x,desired.z)+.45);
+    const safe=clampCameraSegment(target,desired,canOccupy,heightAt);
+    desired.set(safe.x,safe.y,safe.z);
+    if(first){position.copy(desired);first=false;}
+    else position.lerp(position,desired,1-Math.exp(-14*Math.max(0,dt)));
+    // Recheck the smoothed point: interpolation must not put the camera
+    // behind a newly encountered tree/wall.
+    const safeSmooth=clampCameraSegment(target,position,canOccupy,heightAt);
+    position.set(safeSmooth.x,safeSmooth.y,safeSmooth.z);
+    // If an obstacle makes orbit too close, keep body shadow-only rather
+    // than clip through the character. Restore as soon as distance permits.
+    body.setHidden(position.distance(target)<.8);
+    camera.setPosition(position);
+    if(position.distance(target)>.001)camera.lookAt(target);
+    else{
+      const direction=eyeDirection(yaw,0);
+      camera.lookAt(position.x+direction.x,position.y+direction.y,position.z+direction.z);
+    }
+  }
+  camera.camera.fov=view==='first'?70:52;camera.camera.nearClip=view==='first'?.07:.12;
+  updateCamera(0);
+  const frame=runtime.onFrame(updateCamera);
+  const dispose=()=>{
+    if(disposed)return;disposed=true;releaseCapture();unlock();
+    fixed();frame();body.dispose();camera.destroy();
+    canvas.removeEventListener('pointerdown',down);canvas.removeEventListener('pointermove',move);
+    canvas.removeEventListener('pointerup',up);canvas.removeEventListener('pointercancel',up);
+    canvas.removeEventListener('lostpointercapture',up);canvas.removeEventListener('wheel',wheel);
+    canvas.removeEventListener('keydown',keyDown);doc.removeEventListener('mousemove',lockedMove);
+    doc.removeEventListener('pointerlockchange',lockChange);
+  };
+  runtime.defer(dispose);
+  return {camera,setView,get view(){return view;},get locked(){return isLocked();},get state(){return {...state};},
+    get heading(){return yaw;},get pitch(){return view==='first'?eyePitch:orbitPitch;},get bodyHidden(){return body.hidden;},dispose};
+}
+
+/** Preserve the original public third-person entry point for other games. */
+export const attachThirdPerson=(runtime,canvas,character,options)=>attachCharacterCamera(runtime,canvas,character,{...options,initialView:'third'});

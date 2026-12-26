@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
-import {createHeadlessRuntime,instantiateAnimatedCharacter} from '@sofia/engine';
-import {Asset,Texture} from '@sofia/engine/playcanvas';
+import {createHeadlessRuntime,instantiateAnimatedCharacter,createLocalBodyVisibility} from '@sofia/engine';
+import {Asset,Texture,LAYERID_WORLD} from '@sofia/engine/playcanvas';
 // The internal parser is used only in this test against pinned 2.25.0 to
 // feed original GLB bytes to PlayCanvas in Node. Browser uses public registry.
 import {GlbParser} from 'playcanvas/build/playcanvas/src/framework/parsers/glb-parser.js';
@@ -35,6 +35,14 @@ test('authored CC0 Knight GLB uses real PlayCanvas rig clips and crossfades in h
     asset.resource=new GlbContainerResource(parsed,asset,app.assets,GlbParser.createDefaultMaterial());asset.loaded=true;
     character=instantiateAnimatedCharacter(app,asset,{name:'Viajante',scale:.75,forwardOffset:180,clips:clipMap,hide});
     runtime.start();
+    const layer=app.scene.layers.getLayerById(LAYERID_WORLD);
+    const originalDraw=layer.meshInstances.slice(),originalShadows=layer.shadowCasters.slice();
+    assert.ok(originalDraw.length>0&&originalShadows.length>0,'Actual Knight visible mesh and shadow caster sets required');
+    const visibility=createLocalBodyVisibility(app,character.visual);
+    visibility.setHidden(true);
+    assert.equal(layer.meshInstances.length,0,'First person must not draw any local body mesh');
+    assert.deepEqual(layer.shadowCasters,originalShadows,'Native shadow caster set is unchanged');
+    assert.ok(originalShadows.every(mesh=>mesh.visible&&mesh.castShadows));
     const snapshot=()=>{
       const values=[];
       const visit=node=>{const q=node.getLocalRotation();values.push(q.x,q.y,q.z,q.w);for(const child of node.children)visit(child);};
@@ -51,5 +59,9 @@ test('authored CC0 Knight GLB uses real PlayCanvas rig clips and crossfades in h
     for(let i=0;i<30;i++)app.update(1/60);
     assert.equal(character.animationState,'run');
     assert.ok(character.animationTime>0);
+    visibility.setHidden(false);
+    assert.deepEqual(new Set(layer.meshInstances),new Set(originalDraw),'Third person restores exactly originally visible meshes, not disabled gear');
+    assert.deepEqual(new Set(layer.shadowCasters),new Set(originalShadows));
+    visibility.dispose();
   }finally{character?.dispose();runtime.dispose();}
 });

@@ -4,6 +4,8 @@ body{margin:0;overflow:hidden}
 #game,#scene{width:100vw;height:100dvh;position:relative;display:block}
 #scene{outline:none;touch-action:none;cursor:grab}
 #scene:active{cursor:grabbing}
+#scene[data-view='first']{cursor:crosshair}
+#crosshair{position:absolute;left:50%;top:50%;width:5px;height:5px;border:1px solid #f6ecd6a0;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;box-shadow:0 1px 4px #0009}
 .vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 42%,transparent 45%,#060c1299 100%)}
 .chapter,.objective,.controls,.status,#message{position:absolute;pointer-events:none;text-shadow:0 2px 8px #000}
 .chapter{top:clamp(20px,5vw,60px);left:clamp(20px,5vw,64px)}

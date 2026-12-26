@@ -8,8 +8,9 @@
 </head>
 <body>
   <main id="game">
-    <canvas id="scene" tabindex="0" aria-label="Selva Escura, ambiente 3D interativo"></canvas>
+    <canvas id="scene" tabindex="0" aria-label="Selva Escura, ambiente 3D interativo" aria-describedby="camera-instructions"></canvas>
     <div class="vignette" aria-hidden="true"></div>
+    <div id="crosshair" aria-hidden="true"></div>
     <header class="chapter">
       <span class="eyebrow">A DIVINA COMÉDIA / SOFIA</span>
       <h1>Selva Escura</h1>
@@ -19,11 +20,11 @@
       <span class="eyebrow">CANTO I</span><strong>Encontre o vestígio de luz</strong>
       <span id="distance">A floresta aguarda.</span><span id="interact" hidden>E · Examinar</span>
     </aside>
-    <footer class="controls">
+    <footer class="controls" id="camera-instructions">
       <span><kbd>W A S D</kbd> Caminhar</span>
       <span><kbd>SHIFT</kbd> Correr</span>
-      <span><kbd>ARRASTE</kbd> Câmera</span>
-      <span><kbd>SCROLL</kbd> Zoom</span>
+      <span id="look-label">Clique · Olhar / setas ou arraste</span>
+      <span><kbd>V</kbd> <span id="view-label">Primeira pessoa</span></span>
     </footer>
     <div id="status" role="status" class="status">Preparando a floresta…</div>
     <section id="failure" hidden role="alert"></section>

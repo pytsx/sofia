@@ -26,10 +26,12 @@ CDN em runtime nem CI. Para o bundle local: `npm run build`, depois
 
 | Controle | Ação |
 |---|---|
-| W/A/S/D ou setas | Caminhar em terceira pessoa |
+| W/A/S/D | Caminhar, padrão em primeira pessoa |
 | Shift | Correr |
-| Arrastar na tela | Orbitar a câmera |
-| Roda do mouse | Zoom |
+| Clique na tela + mouse | Olhar em primeira pessoa; Esc libera o mouse |
+| Setas ou arrastar | Alternativa de olhar sem captura do mouse |
+| V | Alternar primeira / terceira pessoa, preservando direção |
+| Roda do mouse (terceira pessoa) | Zoom |
 | E, perto da ruína | Examinar o objetivo |
 
 O modo normal tenta WebGPU via PlayCanvas e usa WebGL 2 como alternativa.
@@ -40,7 +42,7 @@ reduzidos; mesma cena). Combine com `&backend=webgl2`, se necessário.
 ## Arquitetura
 
 - `packages/engine` — runtime Sofia, ciclo de vida e atualização fixa a 60 Hz,
-  integração com PlayCanvas, câmera e locomoção cinemática reutilizáveis;
+  integração com PlayCanvas, câmera em primeira/terceira pessoa e locomoção cinemática reutilizáveis;
   importação do container GLB e blending nativo de animações.
 - `games/divina-comedia` — regras do jogo, cenário, recursos artísticos,
   interface e interações. O pacote nunca se torna uma dependência do motor.
@@ -52,6 +54,9 @@ A cena tem iluminação direcional e sombra nativas, neblina, materiais PBR com
 mapas internos de normal/difusão, terreno e vegetação procedural originais,
 ruína com objetivo, e um personagem KayKit CC0 com rig e ciclos reais de
 repouso, caminhada e corrida. O personagem é estilizado, não fotorrealista.
+A visão padrão é pelos olhos do viajante; a malha real fica apenas no
+conjunto de sombras do PlayCanvas até alternar com V. Não há mãos artificiais
+em primeira pessoa. A câmera de inspeção respeita os obstáculos já declarados.
 
 ## Validação local e limites desta versão
 

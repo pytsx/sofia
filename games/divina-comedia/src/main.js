@@ -1,5 +1,5 @@
 import './style.css';
-import { createRuntime,loadAnimatedCharacter,attachThirdPerson } from '@sofia/engine';
+import { createRuntime,loadAnimatedCharacter,attachCharacterCamera } from '@sofia/engine';
 import {KEY_E,TONEMAP_ACES,Color} from '@sofia/engine/playcanvas';
 import { buildForest } from './forest.js';
 
@@ -8,6 +8,9 @@ const status=document.querySelector('#status');
 const distanceLabel=document.querySelector('#distance');
 const interactLabel=document.querySelector('#interact');
 const message=document.querySelector('#message');
+const viewLabel=document.querySelector('#view-label');
+const crosshair=document.querySelector('#crosshair');
+const lookLabel=document.querySelector('#look-label');
 let runtime;
 try{
   // Explicit WebGL2 query is useful on diagnostic setups. Auto is default.
@@ -30,11 +33,11 @@ try{
   runtime.defer(character.dispose);
   const {spawn,bounds,heightAt}=forest;
   const canOccupy=(x,z)=>x>=bounds.minX+.3&&x<=bounds.maxX-.3&&z>=bounds.minZ+.3&&z<=bounds.maxZ-.3&&
-    !(forest.colliders??[]).some(o=>Math.hypot(x-o.x,z-o.z)<o.radius+.28);
-  const controller=attachThirdPerson(runtime,canvas,character,{spawn,heightAt,canOccupy});
+    !(forest.colliders??[]).some(o=>(x-o.x)**2+(z-o.z)**2<(o.radius+.28)**2);
+  const controller=attachCharacterCamera(runtime,canvas,character,{spawn,heightAt,canOccupy});
   controller.camera.camera.clearColor=new Color(.105,.155,.17);
   controller.camera.camera.toneMapping=TONEMAP_ACES;
-  let completed=false,frameCount=0;
+  let completed=false,frameCount=0,lastView='';
   const diagnostics=import.meta.env.DEV || params.has('diagnostics');
   const objective=forest.objective??{x:0,z:-25};
   const update=runtime.onFrame(()=>{
@@ -45,13 +48,25 @@ try{
     if(!completed&&remaining<=3&&app.keyboard.wasPressed(KEY_E)){
       completed=true;message.textContent='E então, além das sombras, o caminho voltou a existir.';message.hidden=false;
     }
+    const currentView=controller.view+(controller.locked?':locked':'');
+    if(currentView!==lastView){
+      lastView=currentView;
+      const first=controller.view==='first';
+      viewLabel.textContent=first?'Primeira pessoa':'Terceira pessoa';
+      crosshair.hidden=!first;
+      lookLabel.textContent=first?(controller.locked?'Mouse · Olhar / Esc solta':'Clique · Olhar / setas ou arraste'):'Arraste · Orbitar / scroll zoom';
+      canvas.dataset.view=controller.view;
+    }
     frameCount++;
     // Inspection is opt-in for regression tests; does not expose mutation.
     if(diagnostics){
       canvas.dataset.x=state.x.toFixed(3);canvas.dataset.z=state.z.toFixed(3);
       canvas.dataset.motion=character.animationState;
       canvas.dataset.animationTime=String(character.animationTime);
-      canvas.dataset.orbit=controller.heading.toFixed(3);canvas.dataset.frames=String(frameCount);
+      canvas.dataset.orbit=controller.heading.toFixed(3);canvas.dataset.pitch=controller.pitch.toFixed(3);
+      canvas.dataset.locked=String(controller.locked);canvas.dataset.bodyHidden=String(controller.bodyHidden);
+      canvas.dataset.cameraY=controller.camera.getPosition().y.toFixed(3);
+      canvas.dataset.frames=String(frameCount);
     }
   });
   runtime.defer(update);
