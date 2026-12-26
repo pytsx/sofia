@@ -1,0 +1,204 @@
+{
+  "schemaVersion": 1,
+  "sourceCommit": "f23870a9f83d2107ed4bb6ed3014bb8753ae3375",
+  "units": "metres",
+  "forward": "+Z",
+  "entities": [
+    {
+      "kind": "Espada do peregrino",
+      "file": "pilgrim-sword.glb",
+      "sha256": "d6112f520793b5e8e42cd2917e701bbabfc8b633d91ee70867ac91148164c0b0",
+      "bytes": 917180,
+      "meshes": 83,
+      "triangles": 5096,
+      "bounds": {
+        "min": [
+          -0.20990297071437752,
+          -0.369,
+          -0.077
+        ],
+        "max": [
+          0.20990297071437752,
+          1.0700000524520874,
+          0.077
+        ]
+      },
+      "animations": [],
+      "glowMarkers": 2
+    },
+    {
+      "kind": "Cajado de Virgílio",
+      "file": "virgil-staff.glb",
+      "sha256": "20eb5474048d9a28afad7dbde974829d1424475a2c7d1a4d79bd2c5b8b2cc065",
+      "bytes": 1076664,
+      "meshes": 6,
+      "triangles": 248,
+      "bounds": {
+        "min": [
+          -0.038,
+          -0.79,
+          -0.038
+        ],
+        "max": [
+          0.038,
+          0.9239999999999999,
+          0.038
+        ]
+      },
+      "animations": [],
+      "glowMarkers": 1
+    },
+    {
+      "kind": "onça",
+      "file": "onca.glb",
+      "sha256": "58dea1fcbc421be44a532ad336ee5fa952b08fbb0d2a5479f632129e8be91b27",
+      "bytes": 1277404,
+      "meshes": 49,
+      "triangles": 5236,
+      "bounds": {
+        "min": [
+          -0.44,
+          -0.023999999999999938,
+          -1.5933178261739451
+        ],
+        "max": [
+          0.44,
+          1.6372106801037292,
+          1.368194808959961
+        ]
+      },
+      "animations": [
+        {
+          "name": "Idle",
+          "duration": 6.283185307179586,
+          "tracks": 2
+        },
+        {
+          "name": "Walk",
+          "duration": 6.283185307179586,
+          "tracks": 7
+        },
+        {
+          "name": "Attack",
+          "duration": 0.48,
+          "tracks": 4
+        }
+      ],
+      "glowMarkers": 2
+    },
+    {
+      "kind": "leão",
+      "file": "leao.glb",
+      "sha256": "8670dc93a28dab52bdb7002b86ca581607c9eec51a6956b1ad07b182eeed7e54",
+      "bytes": 1281596,
+      "meshes": 39,
+      "triangles": 4396,
+      "bounds": {
+        "min": [
+          -0.7528346850487475,
+          -0.029759999999999898,
+          -1.9757141044556916
+        ],
+        "max": [
+          0.7528346850487475,
+          2.1918462544236,
+          1.6965615631103514
+        ]
+      },
+      "animations": [
+        {
+          "name": "Idle",
+          "duration": 6.283185307179586,
+          "tracks": 2
+        },
+        {
+          "name": "Walk",
+          "duration": 6.283185307179586,
+          "tracks": 7
+        },
+        {
+          "name": "Attack",
+          "duration": 0.48,
+          "tracks": 4
+        }
+      ],
+      "glowMarkers": 2
+    },
+    {
+      "kind": "loba",
+      "file": "loba.glb",
+      "sha256": "8355e2887c588e2956282a2d41f7e4c90b99f15deffff0ed8f479d1aaded68ca",
+      "bytes": 1274672,
+      "meshes": 25,
+      "triangles": 3892,
+      "bounds": {
+        "min": [
+          -0.44,
+          -0.023999999999999938,
+          -1.5933178261739451
+        ],
+        "max": [
+          0.44,
+          1.6372106801037292,
+          1.368194808959961
+        ]
+      },
+      "animations": [
+        {
+          "name": "Idle",
+          "duration": 6.283185307179586,
+          "tracks": 2
+        },
+        {
+          "name": "Walk",
+          "duration": 6.283185307179586,
+          "tracks": 7
+        },
+        {
+          "name": "Attack",
+          "duration": 0.48,
+          "tracks": 4
+        }
+      ],
+      "glowMarkers": 2
+    },
+    {
+      "kind": "Fome da Loba",
+      "file": "fome-da-loba.glb",
+      "sha256": "26a9635e17d4dfab614dfef52b2a50e73d4057d07283fd3a45b65393a7872ed7",
+      "bytes": 1538608,
+      "meshes": 46,
+      "triangles": 4726,
+      "bounds": {
+        "min": [
+          -0.9951442871063201,
+          -0.017755134281516205,
+          -3.0380106662629878
+        ],
+        "max": [
+          0.9951442871063201,
+          3.2483431406958942,
+          2.3415669467926024
+        ]
+      },
+      "animations": [
+        {
+          "name": "Idle",
+          "duration": 6.283185307179586,
+          "tracks": 1
+        },
+        {
+          "name": "Walk",
+          "duration": 6.283185307179586,
+          "tracks": 6
+        },
+        {
+          "name": "Attack",
+          "duration": 0.48,
+          "tracks": 4
+        }
+      ],
+      "glowMarkers": 0
+    }
+  ]
+}

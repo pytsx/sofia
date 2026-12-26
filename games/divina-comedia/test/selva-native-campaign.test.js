@@ -1,0 +1,123 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHeadlessRuntime,advanceCharacter} from '@sofia/engine';
+import {buildLegacySelva} from '../src/legacy-selva.js';
+import {createLegacyWorldPorts} from '../src/legacy-world-ports.js';
+import {createSelvaGame} from '../src/selva-game.js';
+import fixture from './fixtures/travessia-f23870a9-reference.json' with {type:'json'};
+
+const dt=1/60,maxTicks=60*180;
+const distance=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z);
+const angle=(p,q)=>Math.atan2(q.x-p.x,p.z-q.z);
+
+// A semantic replay of the three reference campaign outcomes, NOT the old
+// engine's open-loop mouse/frame trace. It observes public mission, enemy and
+// player snapshots and produces ordinary move/aim/slot/click/jump intents.
+// No fixed HP, unlocked progress, flat terrain, spawn suppression, direct
+// damage, coordinate writes or synthetic victory. Each movement is computed
+// by the same native controller that the browser uses.
+function playSelection(map,ports,reference){
+  assert.equal(map.legacy.seed,reference.seed);
+  const game=createSelvaGame({legacy:map.legacy,...ports});
+  assert.equal(game.chooseGift(reference.origin,{difficulty:reference.difficulty}),true);
+  assert.deepEqual(game.snapshot().slots.filter(s=>s.available).map(s=>s.id),['sword',reference.origin]);
+  let p={...map.spawn,vx:0,vz:0,heading:0},stuck=0,previousDistance=999,previousTarget;
+  const phases=[],lit=[],rituals=[],stages=[],deaths=[];
+  let crossing=false,maxDisplacement=0;
+  for(let i=0;i<maxTicks;i++){
+    const s=game.snapshot();
+    if(s.mode!=='play'){
+      assert.equal(s.mode,'complete',reference.origin+' unexpectedly '+s.mode+' at '+i);
+      const saved=game.save();
+      assert.equal(saved.completed,true);
+      assert.equal(saved.bossDefeated,true);
+      assert.equal(s.exit.unlocked,true);
+      assert.equal(s.mission.finished,true);
+      assert.equal(s.mission.completed,4);
+      assert.equal(saved.origin,reference.origin);
+      assert.deepEqual(saved.lit,reference.checkpoints.findLast(c=>c.label==='exit').mission.taken);
+      assert.deepEqual(lit,[0,1,2]);
+      assert.deepEqual(rituals,[1,2]);
+      assert.deepEqual(phases,reference.checkpoints.map(c=>c.boss?.phase).filter(Boolean));
+      assert.deepEqual(stages,[0,1,2,3,4]);
+      assert.equal(saved.memories,reference.outcome.profile.memories);
+      assert.equal(saved.starTaken,false);
+      assert.equal(deaths.length,reference.outcome.profile.deaths);
+      assert.ok(s.player.hp>0&&s.player.hp<=s.player.max);
+      assert.ok(distance(p,map.legacy.exit)<3.15);
+      assert.ok(crossing,'native trajectory traversed the original river bridge');
+      console.log('Selva native semantic replay:',{
+        origin:reference.origin,ticks:i,legacyTicks:reference.ticks??reference.outcome.ticks,
+        hp:Number(s.player.hp.toFixed(2)),maxDisplacement:Number(maxDisplacement.toFixed(4)),lit,phases,
+        memories:saved.memories,completed:saved.completed
+      });
+      return {saved,phases,lit,ticks:i,hp:s.player.hp};
+    }
+    if(stages.at(-1)!==s.mission.completed)stages.push(s.mission.completed);
+    if(s.mission.completed<4)assert.equal(s.exit.unlocked,false,'Gate opened before mandatory guardian');
+    const player=s.player,target=s.mission.target;
+    const foe=s.enemies.filter(e=>e.hp>0&&distance(e,p)<(e.boss?20:5.8)&&ports.canSee(p,e))
+      .sort((a,b)=>Number(b.boss)-Number(a.boss)||distance(a,p)-distance(b,p))[0];
+    const goal=foe||target,d=distance(p,goal);
+    // The game convention is positive yaw toward +X; PlayCanvas controller
+    // convention is the opposite. Mirror only at the same adapter boundary.
+    const yaw=angle(p,goal),pitch=foe
+      ?Math.atan2(foe.y+(foe.boss?1.85:.8)-.2-(p.y+1.67),d)
+      :Math.atan2(goal.y+1.5-(p.y+1.67),d);
+    let forward=d>(foe?2.5:s.mission.stage==='farol'?1.5:1.8)?1:0;
+    let strafe=0,primaryPressed=false,interactPressed=false,secondaryHeld=false;
+    if(previousTarget&&distance(previousTarget,goal)<.4&&Math.abs(previousDistance-d)<.015&&forward)stuck++;
+    else stuck=0;
+    previousDistance=d;previousTarget=goal;
+    if(stuck>12)strafe=stuck%120<60?.9:-.9;
+    if(foe){
+      const slot=s.slots.find(x=>x.id===reference.origin);
+      if(foe.action==='windup'||foe.action==='charge'){
+        game.selectSlot('sword');secondaryHeld=true;forward=d<2.6?-.6:0;
+        if(foe.boss){strafe=1;forward=-.4;}
+      }else if(d<(reference.origin==='fire'?18:reference.origin==='ice'?5:6)&&slot.cooldown<=0&&player.mana>=slot.cost){
+        game.selectSlot(reference.origin);primaryPressed=true;
+      }else if(d<3.2){
+        game.selectSlot('sword');primaryPressed=true;
+      }
+    }else if(s.mission.stage==='farol'){
+      if(s.mission.completed===0&&d<2.5){interactPressed=true;forward=0;}
+      else if(s.mission.completed>0&&d<4){game.selectSlot(reference.origin);primaryPressed=true;forward=0;}
+    }else if(s.mission.stage==='exit'&&d<2.5){
+      interactPressed=true;forward=0;
+    }
+    const jump=s.warnings.some(w=>w.life<.4&&w.life>.29&&distance(w,p)<w.r);
+    const old=p;
+    p=advanceCharacter(p,{forward,strafe,run:false,jump},-yaw,dt,{
+      heightAt:ports.heightAt,canOccupy:ports.canOccupy,speedMultiplier:player.movement.speedMultiplier
+    });
+    const displacement=distance(p,old);
+    maxDisplacement=Math.max(maxDisplacement,displacement);
+    assert.ok(displacement<=7.35*dt+1e-7,'movement remains bounded by controller');
+    assert.ok(ports.canOccupy(p.x,p.z),'actual character never traverses a solid collider');
+    assert.ok(p.y+1e-7>=ports.heightAt(p.x,p.z),'character remains on or above native support');
+    if(Math.abs(p.x)<=2.05&&Math.abs(p.z-map.legacy.crossing)<.2)crossing=true;
+    game.step(dt,{position:p,yaw,pitch,actualSpeed:p.actualSpeed,primaryPressed,interactPressed,secondaryHeld});
+    const events=game.drainEvents();
+    for(const event of events){
+      if(event.type==='phase')phases.push(event.phase);
+      if(event.type==='farol')lit.push(event.id);
+      if(event.type==='death'&&event.id==='player')deaths.push(event);
+      if(event.type==='farol'&&event.id>0){
+        assert.equal(s.mission.stage,'farol');
+        assert.ok(events.some(cast=>cast.type==='cast'&&cast.id===reference.origin&&cast.targetId===event.id),'successful farol came from the selected starter ritual');
+        rituals.push(event.id);
+      }
+    }
+  }
+  assert.fail(reference.origin+' did not complete within original 180-second game budget: '+JSON.stringify(game.save()));
+}
+
+test('All three canonical Selva starts complete native map, real combat, all guardian phases and exit',async()=>{
+  const rt=createHeadlessRuntime(),map=buildLegacySelva(rt.app);
+  try{
+    assert.deepEqual(await map.ready,[]);
+    const ports=createLegacyWorldPorts(map);
+    for(const reference of fixture.campaign)playSelection(map,ports,reference);
+  }finally{map.destroy();rt.dispose();}
+});

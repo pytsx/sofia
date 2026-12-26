@@ -210,7 +210,8 @@ export function attachCharacterCamera(runtime,canvas,character,{
     const dashSpeed=focused&&Number.isFinite(policy.dashSpeed)?Math.max(0,Math.min(30,policy.dashSpeed)):0;
     if(dashSpeed&&!dashDirection){
       const magnitude=Math.hypot(state.vx,state.vz);
-      dashDirection=magnitude>.5?{x:state.vx/magnitude,z:state.vz/magnitude}:{x:-Math.sin(yaw),z:-Math.cos(yaw)};
+      const d=policy.dashDirection,dl=Math.hypot(d?.x??0,d?.z??0);
+      dashDirection=Number.isFinite(dl)&&dl>.001?{x:d.x/dl,z:d.z/dl}:magnitude>.5?{x:state.vx/magnitude,z:state.vz/magnitude}:{x:-Math.sin(yaw),z:-Math.cos(yaw)};
     }
     if(!dashSpeed)dashDirection=null;
     previousState=state;

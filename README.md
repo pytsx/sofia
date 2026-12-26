@@ -32,10 +32,16 @@ CDN em runtime nem CI. Para o bundle local: `npm run build`, depois
 | Setas ou arrastar | Alternativa de olhar sem captura do mouse |
 | V | Alternar primeira / terceira pessoa, preservando direção |
 | Roda do mouse (terceira pessoa) | Zoom |
-| Espaço | Saltar (mapa original) |
+| Espaço | Saltar |
+| E | Interagir com farol, guia, estrela ou saída |
+| 1–9 / roda | Selecionar espada ou dom disponível |
+| Clique / botão direito | Atacar / guarda ou carregar dom |
+| C ou Ctrl esquerdo | Esquiva |
+| Esc ou P | Pausar |
+| U | Dons |
 | E, perto da ruína | Examinar o objetivo (somente protótipo `?world=layered`) |
 
-O mapa padrão agora é o mapa original Selva Escura da Travessia (seed 234890), convertido para cena nativa PlayCanvas. Neste checkpoint é explorável; as missões, combate, inimigos e interface equivalentes ainda estão em integração. A viagem protótipo com ruína e descida física continua acessível em `?world=layered`.
+O mapa padrão agora é o mapa original Selva Escura da Travessia (seed 234890), convertido para cena nativa PlayCanvas. A campanha inclui as três escolhas iniciais, os faróis, ondas, recursos, guardião, chegada à saída, HUD e checkpoint local. Os testes de regra e travessia não constituem, por si sós, homologação visual do navegador. A viagem protótipo com ruína e descida física continua acessível em `?world=layered`.
 
 O modo normal tenta WebGPU via PlayCanvas e usa WebGL 2 como alternativa.
 Se houver problema com o driver, adicione `?backend=webgl2` ao endereço.
@@ -76,8 +82,7 @@ A locomoção usa a referência de velocidade da Divina Comédia original:
 2,3/4,8 m/s desta primeira implementação Sofia. Aceleração em curva e
 frenagem usa resposta vetorial, com subpassos de colisão. O ciclo de
 corrida nativo é ajustado à velocidade real; o Walk é usado na transição
-lenta. A paridade integral de missões/mapas/combate da versão Travessia
-é um próximo recorte de migração, não está sendo reivindicada aqui.
+lenta. A Selva canônica é o recorte inicial de migração; os demais sete reinos ainda não estão implementados. O guia usa o humanoide CC0 já aprovado com o cajado original, aproximação de arte (o visual exato do guia legado ainda não foi convertido). As animações de ataque das feras são derivadas do original e tocadas pelo AnimComponent nativo. O rig do jogador ainda está em polimento de ataque/magia.
 
 ## Validação local e limites desta versão
 

@@ -70,9 +70,35 @@ try{
   await page.keyboard.press('v');
   await page.waitForFunction(()=>document.querySelector('#scene').dataset.view==='first'&&document.querySelector('#scene').dataset.bodyHidden==='true'&&document.querySelector('#scene').dataset.armsVisible==='true');
   assert.ok(Math.abs(Number((await inspect()).orbit)-Number(orbited.orbit))<.01);
+  // Open the canonical campaign from the public UI, not injected state.
+  await page.goto(origin+'/?backend=webgl2&diagnostics=1');
+  await canvas.locator('xpath=self::*[@data-ready="true"]').waitFor({timeout:60000});
+  await page.getByRole('button',{name:'Iniciar campanha'}).click();
+  await page.getByRole('textbox',{name:'Nome do peregrino'}).fill('Dante');
+  await page.getByRole('button',{name:'Avançar'}).click();
+  await page.getByRole('button',{name:/^Brasa/}).click();
+  await page.waitForFunction(()=>document.querySelector('#scene').dataset.mode==='play');
+  const campaign=await inspect();assert.equal(campaign.world,'legacy-selva');
+  assert.equal(campaign.farois,'0');
+  assert.equal(campaign.armsVisible,'true');
+  await page.keyboard.down('ArrowLeft');
+  await page.waitForFunction(()=>Number(document.querySelector('#scene').dataset.orbit)>=.43);
+  await page.keyboard.up('ArrowLeft');
+  await page.keyboard.down('w');
+  await page.waitForFunction(()=>{
+    const d=document.querySelector('#scene').dataset;
+    return Math.hypot(Number(d.x)+6.485674,Number(d.z)-29.714640)<2.7;
+  },null,{timeout:15000});
+  await page.keyboard.up('w');await page.keyboard.press('e');
+  await page.waitForFunction(()=>document.querySelector('#scene').dataset.farois==='1');
+  const checkpoint=await page.evaluate(()=>JSON.parse(localStorage.getItem('sofia.divina-comedia.selva.profile.v1')));
+  assert.deepEqual(checkpoint.checkpoint.lit,[0]);assert.equal(checkpoint.checkpoint.origin,'fire');
+  await page.reload();await canvas.locator('xpath=self::*[@data-ready="true"]').waitFor({timeout:60000});
+  await page.getByRole('button',{name:/Continuar · Selva Escura/}).click();
+  await page.waitForFunction(()=>document.querySelector('#scene').dataset.mode==='play'&&document.querySelector('#scene').dataset.farois==='1');
   assert.deepEqual(errors,[]);assert.deepEqual(remote,[]);
   if(process.env.SOFIA_SCREENSHOT)await page.screenshot({path:process.env.SOFIA_SCREENSHOT});
-  console.log('Sofia · actual built WebGL2 scene, native idle/walk/run, first-person look, V orbit, local assets OK');
+  console.log('Sofia · actual built WebGL2 scene, native controls, canonical campaign choice/first farol/checkpoint reload, local assets OK');
 }finally{
   await browser?.close();await new Promise(ok=>server.close(ok));
 }

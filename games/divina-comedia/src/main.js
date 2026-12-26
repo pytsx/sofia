@@ -3,6 +3,7 @@ import { createRuntime,loadAnimatedCharacter,attachCharacterCamera,attachFirstPe
 import {KEY_E,TONEMAP_ACES,Color} from '@sofia/engine/playcanvas';
 import { buildForest } from './forest.js';
 import { buildLegacySelva } from './legacy-selva.js';
+import { startSelvaRuntime } from './selva-runtime.js';
 import { initialJourney,journeyView,inspectLandmark } from './progression.js';
 
 const canvas=document.querySelector('#scene');
@@ -38,6 +39,11 @@ try{
     speedByState:{creep:1.04,walk:6.02,run:6.02}
   });
   runtime.defer(character.dispose);
+  const diagnostics=import.meta.env.DEV || params.has('diagnostics');
+  if(!prototype){
+    await startSelvaRuntime({runtime,canvas,forest,character,characterFile,status,diagnostics});
+    runtime.start();
+  }else{
   const {spawn,bounds,heightAt}=forest;
   const canOccupy=(x,z)=>x>=bounds.minX+.3&&x<=bounds.maxX-.3&&z>=bounds.minZ+.3&&z<=bounds.maxZ-.3&&
     !(forest.colliders??[]).some(o=>(x-o.x)**2+(z-o.z)**2<(o.radius+.28)**2);
@@ -51,19 +57,12 @@ try{
   const viewmodel=attachFirstPersonViewmodel(runtime,controller.camera,firstPersonArms);
 
   let journey=initialJourney(),frameCount=0,lastView='',messageUntil=0;
-  const diagnostics=import.meta.env.DEV || params.has('diagnostics');
   const landmarks=forest.landmarks;
-  if(prototype&&(!landmarks?.entrance||!landmarks?.lower))throw Error('Continuous world landmarks required');
-  if(!prototype){
-    objectiveTitle.textContent='Exploração do mapa original';
-    distanceLabel.textContent='Selva Escura · Travessia · seed 234890. Missão e combate ainda não integrados.';
-    interactLabel.hidden=true;
-  }
+  if(!landmarks?.entrance||!landmarks?.lower)throw Error('Continuous world landmarks required');
   const update=runtime.onFrame(dt=>{
     const state=controller.state;
     viewmodel.update({view:controller.view,actualSpeed:state.actualSpeed,yaw:controller.heading,dt});
     forest.update?.(controller.camera);
-    if(prototype){
     let view=journeyView(journey,landmarks,state);
     if(view.nearby&&app.keyboard.wasPressed(KEY_E)){
       const result=inspectLandmark(journey,landmarks,state);
@@ -74,7 +73,6 @@ try{
     objectiveTitle.textContent=view.title;
     distanceLabel.textContent=view.completed?'Explore ou retorne à floresta.':Math.ceil(view.distance)+' m até o próximo vestígio';
     interactLabel.hidden=!view.nearby;
-    }
     const currentView=controller.view+(controller.locked?':locked':'');
     if(currentView!==lastView){
       lastView=currentView;
@@ -99,10 +97,11 @@ try{
   });
   runtime.defer(update);
   status.textContent='SOFIA 0.1 · '+runtime.backend.toUpperCase();
-  canvas.dataset.world=prototype?'layered':'legacy-selva';
+  canvas.dataset.world='layered';
   canvas.dataset.ready='true';
   runtime.start();
   canvas.focus({preventScroll:true});
+  }
 }catch(error){
   try{runtime?.dispose();}catch(cleanupError){console.error(cleanupError);}
   status.textContent='Não foi possível iniciar Sofia.';
